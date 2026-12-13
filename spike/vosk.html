@@ -93,7 +93,8 @@ const WORDS = [
   { w: "sun", e: "☀️" }, { w: "bus", e: "🚌" }, { w: "hat", e: "🎩" }, { w: "red", e: "🔴" },
   { w: "banana", e: "🍌" }, { w: "giraffe", e: "🦒" }, { w: "elephant", e: "🐘" }, { w: "rabbit", e: "🐰" },
 ];
-const MODEL_URL = "models/vosk-model-small-en-us-0.15.tar.gz";
+// absolute URL: the recognizer downloads it from a background worker, where relative paths resolve to the site root
+const MODEL_URL = new URL("models/vosk-model-small-en-us-0.15.tar.gz", location.href).href;
 const $ = (id) => document.getElementById(id);
 const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 let i = 0, kid = localStorage.getItem("kid") || "小一", lastEntry = null;
