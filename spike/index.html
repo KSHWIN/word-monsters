@@ -44,9 +44,22 @@
 </style>
 </head>
 <body>
-<h1>🎤 iPhone 語音辨識測試 <small style="font-size:12px;color:#888">v2</small></h1>
+<h1>🎤 iPhone 語音辨識測試 <small style="font-size:12px;color:#888">v3</small></h1>
+<div class="env" style="font-size:14px;line-height:1.7">
+  <b>大人自己測就好，約 2 分鐘（選「🧑 大人」）：</b><br>
+  ① 只按 🎤 唸 3 個字（<b>不要按 🔊</b>）<br>
+  ② 下面選「🗣 手機語音」，每個字先按 🔊 再按 🎤，唸 3 個字<br>
+  ③ 選「🎵 音檔」，同樣先 🔊 再 🎤，唸 3 個字<br>
+  ④ 選「🎛 Web Audio」，同樣先 🔊 再 🎤，唸 3 個字<br>
+  最後按「📋 複製測試紀錄」貼給 Claude。
+</div>
 <div class="env" id="env"></div>
 
+<div class="kids" id="soundModes">
+  <button data-mode="tts">🗣 手機語音</button>
+  <button data-mode="html">🎵 音檔</button>
+  <button data-mode="webaudio">🎛 Web Audio</button>
+</div>
 <div class="kids">
   <button data-kid="小一">👦 小一</button>
   <button data-kid="小三">🧒 小三</button>
@@ -74,6 +87,7 @@
   </div>
 </div>
 
+<div class="summary" id="conds" style="color:#1f6fb2"></div>
 <div class="summary" id="summary"></div>
 <div class="tools">
   <button id="copy">📋 複製測試紀錄</button>
@@ -138,6 +152,22 @@ function show() {
   renderLog();
 }
 
+let soundMode = localStorage.getItem("soundMode") || "tts", lastSound = "none", actx = null;
+const audioSrc = (w) => "../audio/en/" + w + ".mp3";
+async function playWordSound(w) {
+  lastSound = soundMode;
+  if (soundMode === "tts") return speak(w);
+  if (soundMode === "html") { const a = new Audio(audioSrc(w)); return a.play().catch((e) => alert("音檔播放失敗：" + e.message)); }
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  await actx.resume();
+  const buf = await (await fetch(audioSrc(w))).arrayBuffer();
+  const src = actx.createBufferSource();
+  src.buffer = await new Promise((ok, bad) => actx.decodeAudioData(buf, ok, bad));
+  src.connect(actx.destination); src.start();
+}
+function showModes() {
+  document.querySelectorAll("#soundModes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === soundMode));
+}
 function speak(text) {
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
@@ -189,7 +219,8 @@ function listen() {
       }[code] || code;
       $("result").innerHTML = `<div class="verdict no">⚠️ ${hint}</div><div class="alts">錯誤碼：${code}</div>`;
       log.push({ t: new Date().toLocaleString(), kid, word: it.w, pass: false, heard: "ERROR:" + code, nAlts: 0, ms,
-                 mode: standalone ? "主畫面" : "分頁", truth: "" });
+                 mode: standalone ? "主畫面" : "分頁", truth: "", before: lastSound });
+      lastSound = "none";
       save(); renderLog();
       return;
     }
@@ -199,7 +230,8 @@ function listen() {
       <div class="verdict ${v.pass ? "yes" : "no"}">${v.pass ? "⭐ 唸對了！" : "🤔 沒聽懂"}</div>
       <div class="alts">聽到：${heard.map((t) => `「${t}」`).join("、")}<br>${ms} ms ${v.how ? "｜" + v.how : ""}</div>`;
     lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass: v.pass, heard: heard.join(" / "),
-                  nAlts: heard.length, ms, mode: standalone ? "主畫面" : "分頁", truth: "" };
+                  nAlts: heard.length, ms, mode: standalone ? "主畫面" : "分頁", truth: "", before: lastSound };
+    lastSound = "none";
     log.push(lastEntry); save(); $("manual").hidden = false; renderLog();
   };
   const stopSoon = () => {
@@ -227,7 +259,11 @@ function listen() {
 
 function save() { localStorage.setItem("srlog", JSON.stringify(log)); }
 
+const BEFORE = { none: "沒先播聲音", tts: "先播手機語音", html: "先播音檔", webaudio: "先播 Web Audio" };
 function renderLog() {
+  const byBefore = {};
+  for (const x of log) { if (!x.before) continue; const k = x.before; (byBefore[k] ||= { n: 0, ok: 0 }); byBefore[k].n++; if (!x.heard.startsWith("ERROR")) byBefore[k].ok++; }
+  $("conds").innerHTML = Object.entries(byBefore).map(([k, v]) => `${BEFORE[k] || k}：有聽到 ${v.ok}/${v.n}`).join("<br>");
   const real = log.filter((x) => !x.heard.startsWith("ERROR"));
   const byKid = {};
   for (const x of real) { (byKid[x.kid] ||= { n: 0, p: 0, fn: 0 }); byKid[x.kid].n++; if (x.pass) byKid[x.kid].p++; if (!x.pass && x.truth === "對") byKid[x.kid].fn++; }
@@ -239,13 +275,15 @@ function renderLog() {
 
 document.querySelectorAll(".kids button").forEach((b) => b.onclick = () => { kid = b.dataset.kid; localStorage.setItem("kid", kid); show(); });
 document.querySelectorAll(".manual button").forEach((b) => b.onclick = () => { if (lastEntry) { lastEntry.truth = b.dataset.truth; save(); renderLog(); } $("manual").hidden = true; });
-$("listen").onclick = () => speak(WORDS[i].w);
+$("listen").onclick = () => playWordSound(WORDS[i].w);
+document.querySelectorAll("#soundModes button").forEach((b) => b.onclick = () => { soundMode = b.dataset.mode; localStorage.setItem("soundMode", soundMode); showModes(); });
+showModes();
 $("mic").onclick = listen;
 $("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
 $("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
 $("copy").onclick = async () => {
-  const header = `環境：${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
-  const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, "候選" + x.nAlts, x.ms + "ms", x.mode, "實際:" + (x.truth || "-")].join("\t")).join("\n");
+  const header = `v3｜環境：${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("conds").innerText}\n${$("summary").innerText}\n`;
+  const rows = log.map((x) => [x.t, x.kid, x.word, "之前:" + (x.before || "?"), x.pass ? "判對" : "判錯", x.heard, "候選" + x.nAlts, x.ms + "ms", x.mode, "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
 };
