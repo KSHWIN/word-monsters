@@ -44,7 +44,7 @@
 </style>
 </head>
 <body>
-<h1>🎤 iPhone 語音辨識測試</h1>
+<h1>🎤 iPhone 語音辨識測試 <small style="font-size:12px;color:#888">v2</small></h1>
 <div class="env" id="env"></div>
 
 <div class="kids">
@@ -61,6 +61,7 @@
     <button class="btn mic" id="mic" title="我唸">🎤</button>
   </div>
   <div class="result" id="result"></div>
+  <div id="trace" style="font-size:11px;color:#888;word-break:break-all"></div>
   <div class="manual" id="manual" hidden>
     <span style="font-size:13px;align-self:center">其實唸得：</span>
     <button data-truth="對">✅ 對</button>
@@ -144,53 +145,84 @@ function speak(text) {
   speechSynthesis.speak(u);
 }
 
+// iOS Safari often never sends "end" after a result, which used to leave the mic stuck (red button).
+// Now we end each turn ourselves, keep in-between guesses, and close any still-open session first.
+let active = null;
 function listen() {
   if (!SR) { $("result").innerHTML = '<div class="verdict no">這個瀏覽器不支援</div>'; return; }
   if (recognizing) return;
+  if (active) { try { active.abort(); } catch (e) {} active = null; }
   const it = WORDS[i];
   const rec = new SR();
+  active = rec;
   rec.lang = "en-US";
-  rec.interimResults = false;
+  rec.interimResults = true;
   rec.continuous = false;
   rec.maxAlternatives = 5;
   const t0 = performance.now();
-  let got = false;
+  let finals = [], guesses = [], error = null, done = false, grace = null;
+  const trace = [];
+  const tr = (e) => { trace.push(e); $("trace").textContent = "🎤 " + trace.join(" → "); };
   recognizing = true;
   $("mic").classList.add("rec");
   $("result").innerHTML = "👂 正在聽…";
+  $("manual").hidden = true;
 
-  rec.onresult = (ev) => {
-    got = true;
-    const r = ev.results[0];
-    const alts = Array.from(r).map((a) => ({ transcript: a.transcript, confidence: a.confidence }));
-    const v = judge(it, alts);
+  const finishTurn = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer); clearTimeout(grace);
+    rec.onresult = rec.onerror = rec.onend = rec.onspeechend = null;
+    if (active === rec) active = null;
+    recognizing = false; $("mic").classList.remove("rec");
     const ms = Math.round(performance.now() - t0);
+    const heard = [...new Set([...finals, ...guesses])];
+    if (!heard.length) {
+      const code = error || "no-speech";
+      const hint = {
+        "not-allowed": "麥克風被拒絕：點網址列左邊 ᴀA › 網站設定 › 麥克風 › 允許",
+        "service-not-allowed": "語音服務沒開：到 設定 › 一般 › 鍵盤 開啟「聽寫」",
+        "no-speech": "沒聽到聲音，再按一次唸大聲一點",
+        "timeout": "沒聽到聲音，再按一次唸大聲一點",
+        "network": "網路有問題",
+        "audio-capture": "抓不到麥克風：確認沒有其他 App 在用麥克風",
+      }[code] || code;
+      $("result").innerHTML = `<div class="verdict no">⚠️ ${hint}</div><div class="alts">錯誤碼：${code}</div>`;
+      log.push({ t: new Date().toLocaleString(), kid, word: it.w, pass: false, heard: "ERROR:" + code, nAlts: 0, ms,
+                 mode: standalone ? "主畫面" : "分頁", truth: "" });
+      save(); renderLog();
+      return;
+    }
+    const alts = heard.map((t) => ({ transcript: t }));
+    const v = judge(it, alts);
     $("result").innerHTML = `
       <div class="verdict ${v.pass ? "yes" : "no"}">${v.pass ? "⭐ 唸對了！" : "🤔 沒聽懂"}</div>
-      <div class="alts">聽到：${alts.map((a) => `「${a.transcript}」${a.confidence ? Math.round(a.confidence * 100) + "%" : ""}`).join("、")}
-      <br>候選數 ${alts.length}｜${ms} ms ${v.how ? "｜" + v.how : ""}</div>`;
-    lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass: v.pass, heard: alts.map((a) => a.transcript).join(" / "),
-                  nAlts: alts.length, ms, mode: standalone ? "主畫面" : "分頁", truth: "" };
+      <div class="alts">聽到：${heard.map((t) => `「${t}」`).join("、")}<br>${ms} ms ${v.how ? "｜" + v.how : ""}</div>`;
+    lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass: v.pass, heard: heard.join(" / "),
+                  nAlts: heard.length, ms, mode: standalone ? "主畫面" : "分頁", truth: "" };
     log.push(lastEntry); save(); $("manual").hidden = false; renderLog();
   };
-  rec.onerror = (ev) => {
-    const hint = {
-      "not-allowed": "麥克風被拒絕：到 設定 › Safari › 麥克風 改成「允許」",
-      "service-not-allowed": "語音服務沒開：到 設定 › 一般 › 鍵盤 開啟「聽寫」，或開啟 Siri",
-      "no-speech": "沒聽到聲音，再按一次唸大聲一點",
-      "network": "網路有問題",
-      "aborted": "被中斷了，再試一次",
-    }[ev.error] || ev.error;
-    $("result").innerHTML = `<div class="verdict no">⚠️ ${hint}</div><div class="alts">錯誤碼：${ev.error}</div>`;
-    log.push({ t: new Date().toLocaleString(), kid, word: it.w, pass: false, heard: "ERROR:" + ev.error, nAlts: 0,
-               ms: Math.round(performance.now() - t0), mode: standalone ? "主畫面" : "分頁", truth: "" });
-    save(); renderLog();
+  const stopSoon = () => {
+    clearTimeout(grace);
+    grace = setTimeout(finishTurn, 600);
+    try { rec.stop(); } catch (e) {}
   };
-  rec.onend = () => {
-    recognizing = false; $("mic").classList.remove("rec");
-    if (!got && $("result").textContent.includes("正在聽")) $("result").innerHTML = '<div class="verdict no">沒聽到，再試一次</div>';
+
+  rec.onresult = (ev) => {
+    let final = false;
+    for (const r of Array.from(ev.results)) {
+      const texts = Array.from(r).map((a) => a.transcript.trim()).filter(Boolean);
+      if (r.isFinal) { finals = texts; final = true; } else guesses.push(...texts);
+    }
+    if (final) { tr("heard:" + (finals[0] || "")); stopSoon(); }
   };
-  try { rec.start(); } catch (e) { recognizing = false; $("mic").classList.remove("rec"); $("result").textContent = "啟動失敗：" + e.message; }
+  rec.onerror = (ev) => { error = ev.error; tr("error:" + ev.error); };
+  rec.onend = () => { tr("end"); finishTurn(); };
+  rec.onaudiostart = () => tr("audiostart");
+  rec.onspeechstart = () => tr("speechstart");
+  rec.onspeechend = () => { tr("speechend"); stopSoon(); };
+  const timer = setTimeout(() => { tr("timeout"); if (!finals.length && !guesses.length) error = "timeout"; stopSoon(); }, 7000);
+  try { rec.start(); tr("start"); } catch (e) { error = "start-failed"; tr("start-failed"); finishTurn(); }
 }
 
 function save() { localStorage.setItem("srlog", JSON.stringify(log)); }
