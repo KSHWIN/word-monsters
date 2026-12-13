@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>手機內建辨識測試 v4（Vosk）</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+         background: linear-gradient(160deg, #e3fff1, #e3f0ff); color: #333; min-height: 100vh; padding: env(safe-area-inset-top) 12px 40px; }
+  h1 { font-size: 20px; text-align: center; margin: 14px 0 6px; }
+  .box { background: #fff9; border-radius: 12px; padding: 10px 12px; margin: 8px auto; max-width: 420px; font-size: 14px; line-height: 1.7; }
+  .kids { display: flex; gap: 8px; justify-content: center; margin: 10px 0; }
+  .kids button { font-size: 18px; padding: 10px 18px; border-radius: 30px; border: 3px solid #fff; background: #fff9; }
+  .kids button.on { background: #b3ffd9; border-color: #1fae6f; }
+  .card { background: #fff; border-radius: 24px; box-shadow: 0 6px 0 #0001; text-align: center; padding: 16px; margin: 10px auto; max-width: 420px; }
+  .pic { font-size: 110px; line-height: 1.1; }
+  .word { font-size: 26px; font-weight: 700; margin: 4px 0 10px; }
+  .row { display: flex; gap: 10px; justify-content: center; }
+  .btn { font-size: 30px; width: 84px; height: 84px; border-radius: 50%; border: none; background: #ffd34d; box-shadow: 0 5px 0 #d9a400; }
+  .btn.mic { background: #6fd3ff; box-shadow: 0 5px 0 #2a9ccc; }
+  .btn.mic.rec { background: #ff6b6b; box-shadow: 0 5px 0 #c33; }
+  .btn:disabled { opacity: .4; }
+  .big { font-size: 18px; padding: 12px 18px; border-radius: 14px; border: none; background: #1fae6f; color: #fff; width: 100%; }
+  .result { min-height: 60px; margin-top: 12px; font-size: 15px; }
+  .verdict { font-size: 26px; font-weight: 800; } .yes { color: #1a9a4b; } .no { color: #d33; }
+  .small { font-size: 12px; color: #777; word-break: break-all; }
+  .manual { margin-top: 6px; display: flex; gap: 8px; justify-content: center; }
+  .manual button { font-size: 16px; padding: 6px 12px; border-radius: 10px; border: 1px solid #ccc; background: #fafafa; }
+  .nav { display: flex; justify-content: space-between; margin-top: 12px; }
+  .nav button { font-size: 16px; padding: 8px 14px; border-radius: 14px; border: none; background: #eee; }
+  .summary { text-align: center; font-size: 15px; font-weight: 700; margin: 8px 0; }
+  .tools { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }
+  .tools button { font-size: 14px; padding: 8px 12px; border-radius: 10px; border: none; background: #333; color: #fff; }
+  table { width: 100%; max-width: 420px; margin: 0 auto; border-collapse: collapse; background: #fff; font-size: 12px; }
+  td, th { padding: 4px 6px; border-bottom: 1px solid #eee; text-align: left; }
+</style>
+</head>
+<body>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4 Vosk</small></h1>
+<div class="box">
+  這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
+  ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
+  ② 選小朋友，讓他按 🎤 唸，<b>每個字唸完你按 ✅ 或 ❌</b>（實際唸得對不對）<br>
+  ③ <b>連續唸 10 個字以上</b>，看是不是每次都聽得到<br>
+  ④ 按「📋 複製測試紀錄」貼給 Claude
+</div>
+<div class="box" id="loadBox">
+  <button class="big" id="load">⬇️ 載入辨識模型（約 40MB）</button>
+  <div class="small" id="loadMsg"></div>
+</div>
+
+<div class="kids">
+  <button data-kid="小一">👦 小一</button>
+  <button data-kid="小三">🧒 小三</button>
+  <button data-kid="大人">🧑 大人</button>
+</div>
+
+<div class="card">
+  <div class="pic" id="pic"></div>
+  <div class="word" id="word"></div>
+  <div class="row">
+    <button class="btn" id="listen">🔊</button>
+    <button class="btn mic" id="mic" disabled>🎤</button>
+  </div>
+  <div class="result" id="result">先按上面的「載入辨識模型」</div>
+  <div class="small" id="trace"></div>
+  <div class="manual" id="manual" hidden>
+    <span style="font-size:14px;align-self:center">其實唸得：</span>
+    <button data-truth="對">✅ 對</button>
+    <button data-truth="錯">❌ 錯</button>
+  </div>
+  <div class="nav">
+    <button id="prev">◀ 上一個</button>
+    <span id="idx" style="align-self:center;font-size:13px"></span>
+    <button id="next">下一個 ▶</button>
+  </div>
+</div>
+
+<div class="summary" id="summary"></div>
+<div class="tools">
+  <button id="copy">📋 複製測試紀錄</button>
+  <button id="clear">🗑 清除紀錄</button>
+</div>
+<table id="log"></table>
+
+<script src="vocab.js"></script>
+<script src="vosk.js"></script>
+<script>
+const WORDS = [
+  { w: "apple", e: "🍎" }, { w: "dog", e: "🐶" }, { w: "cat", e: "🐱" }, { w: "pig", e: "🐷" },
+  { w: "fish", e: "🐟" }, { w: "bed", e: "🛏️" }, { w: "cup", e: "☕" }, { w: "egg", e: "🥚" },
+  { w: "sun", e: "☀️" }, { w: "bus", e: "🚌" }, { w: "hat", e: "🎩" }, { w: "red", e: "🔴" },
+  { w: "banana", e: "🍌" }, { w: "giraffe", e: "🦒" }, { w: "elephant", e: "🐘" }, { w: "rabbit", e: "🐰" },
+];
+const MODEL_URL = "models/vosk-model-small-en-us-0.15.tar.gz";
+const $ = (id) => document.getElementById(id);
+const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+let i = 0, kid = localStorage.getItem("kid") || "小一", lastEntry = null;
+let log = JSON.parse(localStorage.getItem("voskLog") || "[]");
+let model = null, ctx = null, stream = null, proc = null, current = null, rec = null;
+const GRAMMAR = JSON.stringify([...window.VOCAB, "[unk]"]);
+
+$("load").onclick = async () => {
+  $("load").disabled = true;
+  const t0 = performance.now();
+  const tick = setInterval(() => { $("loadMsg").textContent = `下載並準備中… ${Math.round((performance.now() - t0) / 1000)} 秒`; }, 500);
+  try {
+    model = await Vosk.createModel(MODEL_URL);
+    clearInterval(tick);
+    $("loadMsg").textContent = `✅ 模型準備好了（${Math.round((performance.now() - t0) / 1000)} 秒）`;
+    $("load").textContent = "✅ 已載入";
+    $("mic").disabled = false;
+    $("result").textContent = "按 🎤 唸唸看";
+  } catch (e) {
+    clearInterval(tick);
+    $("loadMsg").textContent = "載入失敗：" + (e && e.message || e);
+    $("load").disabled = false;
+  }
+};
+
+const RATE = 16000;
+function to16k(input, from) {
+  const ratio = from / RATE, n = Math.floor(input.length / ratio), out = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = Math.floor(k * ratio), b = Math.min(input.length, Math.floor((k + 1) * ratio));
+    let sum = 0; for (let j = a; j < b; j++) sum += input[j];
+    out[k] = sum / Math.max(1, b - a);
+  }
+  return out;
+}
+// open the microphone once and keep it open; one recognizer is reused for every word
+async function ensureMic() {
+  if (stream) { if (ctx.state !== "running") await ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+  const src = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  proc.onaudioprocess = (e) => {
+    if (!current) return;
+    try { current.rec.acceptWaveformFloat(to16k(e.inputBuffer.getChannelData(0), ctx.sampleRate), 16000); current.frames++; } catch (err) {}
+  };
+  src.connect(proc);
+  proc.connect(ctx.destination);
+}
+
+function show() {
+  const it = WORDS[i];
+  $("pic").textContent = it.e; $("word").textContent = it.w;
+  $("idx").textContent = `${i + 1} / ${WORDS.length}`;
+  $("manual").hidden = true; $("trace").textContent = "";
+  if (model) $("result").textContent = "按 🎤 唸唸看";
+  document.querySelectorAll(".kids button").forEach((b) => b.classList.toggle("on", b.dataset.kid === kid));
+  renderLog();
+}
+
+// test hook (only used by the automated check): feed a recorded clip instead of the microphone, at real-time pace
+function feedTestClip(turn) {
+  const clip = window.__TEST_CLIP__, step = 4096 * RATE / 44100 | 0;
+  let pos = 0;
+  const t = setInterval(() => {
+    if (current !== turn || pos >= clip.length) { clearInterval(t); return; }
+    turn.rec.acceptWaveformFloat(clip.slice(pos, pos + step), RATE); turn.frames++; pos += step;
+  }, 4096 / 44.1);
+}
+async function listen() {
+  if (!model || current) return;
+  const it = WORDS[i];
+  if (window.__TEST_CLIP__) { ctx = ctx || { sampleRate: 44100 }; }
+  else try { await ensureMic(); }
+  catch (e) { $("result").innerHTML = `<div class="verdict no">⚠️ 麥克風打不開</div><div class="small">${e.name}: ${e.message}</div>`; return; }
+  const t0 = performance.now();
+  // one recognizer for the whole page: creating/removing one per word broke after a few words
+  if (!rec) {
+    rec = new model.KaldiRecognizer(RATE, GRAMMAR);
+    rec.on("partialresult", (m) => current && current.onPartial(m.result.partial));
+    rec.on("result", (m) => current && current.onResult((m.result.text || "").trim()));
+    rec.on("error", (m) => current && current.onError(m.error));
+  }
+  const turn = { rec, frames: 0, partials: [], text: null };
+  current = turn;
+  $("mic").classList.add("rec");
+  $("result").textContent = "👂 正在聽…（唸完會自動停）";
+  const trace = (s) => { $("trace").textContent = `🎤 ${s}｜收音 ${turn.frames} 段｜${ctx.sampleRate}→16000Hz`; };
+  trace("listening");
+  if (window.__TEST_CLIP__) feedTestClip(turn);
+  const finish = (why) => {
+    if (current !== turn) return;
+    current = null;
+    clearTimeout(timer);
+    $("mic").classList.remove("rec");
+    const ms = Math.round(performance.now() - t0);
+    const said = (turn.text || "").trim();
+    const heardWords = said.split(/\s+/).filter((x) => x && x !== "[unk]");
+    const pass = (" " + said + " ").includes(" " + it.w + " ");
+    trace(`${why}｜聽到「${said || "（沒有）"}」｜部分：${turn.partials.slice(-3).join(" / ")}`);
+    $("result").innerHTML = heardWords.length
+      ? `<div class="verdict ${pass ? "yes" : "no"}">${pass ? "⭐ 唸對了！" : "🤔 聽成別的字"}</div><div class="small">聽到：「${said}」｜${ms} ms</div>`
+      : `<div class="verdict no">沒聽清楚，再唸一次</div><div class="small">${said ? "聽到：「" + said + "」" : ""}</div>`;
+    lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass, heard: said || "(nothing)", frames: turn.frames, ms, why,
+                  mode: standalone ? "主畫面" : "分頁", truth: "" };
+    log.push(lastEntry); save(); $("manual").hidden = false; renderLog();
+  };
+  turn.onPartial = (p) => { if (p) { turn.partials.push(p); trace("partial: " + p); } };
+  turn.onResult = (t) => { if (t || turn.waitingFinal) { turn.text = t; finish(turn.waitingFinal ? "final" : "result"); } };
+  turn.onError = (e) => { turn.text = ""; trace("error " + e); finish("error"); };
+  // give the kid ~4 s; then ask for the final answer
+  const timer = setTimeout(() => {
+    trace("time up");
+    turn.waitingFinal = true;
+    try { rec.retrieveFinalResult(); } catch (e) {}
+    // the final result comes back from the background worker; wait for it (up to 2.5 s)
+    setTimeout(() => { if (current === turn) { turn.text = turn.text || turn.partials[turn.partials.length - 1] || ""; finish("timeout"); } }, 2500);
+  }, 4000);
+}
+
+function save() { localStorage.setItem("voskLog", JSON.stringify(log)); }
+function renderLog() {
+  const byKid = {};
+  for (const x of log) {
+    (byKid[x.kid] ||= { n: 0, heard: 0, p: 0, fn: 0, fp: 0 });
+    const s = byKid[x.kid]; s.n++;
+    if (x.heard !== "(nothing)") s.heard++;
+    if (x.pass) s.p++;
+    if (!x.pass && x.truth === "對") s.fn++;
+    if (x.pass && x.truth === "錯") s.fp++;
+  }
+  $("summary").innerHTML = Object.entries(byKid).map(([k, s]) =>
+    `${k}：有聽到 ${s.heard}/${s.n}｜判對 ${s.p}/${s.n}` + (s.fn ? `｜唸對卻判錯 ${s.fn}` : "") + (s.fp ? `｜唸錯卻判對 ${s.fp}` : "")).join("<br>") || "還沒有紀錄";
+  $("log").innerHTML = "<tr><th>誰</th><th>字</th><th>判斷</th><th>聽到</th><th>實際</th></tr>" +
+    log.slice(-30).reverse().map((x) => `<tr><td>${x.kid}</td><td>${x.word}</td><td>${x.pass ? "✅" : "❌"}</td><td>${x.heard}</td><td>${x.truth}</td></tr>`).join("");
+}
+
+document.querySelectorAll(".kids button").forEach((b) => b.onclick = () => { kid = b.dataset.kid; localStorage.setItem("kid", kid); show(); });
+document.querySelectorAll(".manual button").forEach((b) => b.onclick = () => { if (lastEntry) { lastEntry.truth = b.dataset.truth; save(); renderLog(); } $("manual").hidden = true; });
+$("listen").onclick = () => { const a = new Audio("../audio/en/" + WORDS[i].w + ".mp3"); a.play().catch(() => {}); };
+$("mic").onclick = listen;
+$("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
+$("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
+$("copy").onclick = async () => {
+  const header = `v4 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
+  try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
+  catch { prompt("複製下面的文字：", header + rows); }
+};
+$("clear").onclick = () => { if (confirm("清除所有測試紀錄？")) { log = []; save(); renderLog(); } };
+show();
+</script>
+</body>
+</html>
