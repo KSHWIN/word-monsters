@@ -37,13 +37,15 @@
 </style>
 </head>
 <body>
-<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.3 Vosk</small></h1>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.4 Vosk 錄音版</small></h1>
 <div class="box">
   這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
   ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
   ② 選小朋友，讓他按 🎤 唸，<b>每個字唸完你按 ✅ 或 ❌</b>（實際唸得對不對）<br>
   ③ <b>連續唸 10 個字以上</b>，看是不是每次都聽得到<br>
-  ④ 按「📋 複製測試紀錄」貼給 Claude
+  ④ 按「📋 複製測試紀錄」貼給 Claude<br>
+  ⑤ <b>錄音版</b>：每次唸的聲音都會暫存，唸完一輪按「📤 分享錄音」，存到「檔案」或傳到 LINE，再放到電腦給 Claude。<br>
+  <span style="color:#c33">錄音只暫存在這個頁面，<b>重新整理或關掉就會消失</b>，請唸完就分享。錄音不會自動上傳到任何地方。</span>
 </div>
 <div class="box" id="loadBox">
   <button class="big" id="load">⬇️ 載入辨識模型（約 40MB）</button>
@@ -79,6 +81,7 @@
 
 <div class="summary" id="summary"></div>
 <div class="tools">
+  <button id="share" style="background:#1f6fb2">📤 分享錄音（<span id="nrec">0</span>）</button>
   <button id="copy">📋 複製測試紀錄</button>
   <button id="clear">🗑 清除紀錄</button>
 </div>
@@ -173,7 +176,9 @@ async function ensureMic() {
   proc = ctx.createScriptProcessor(4096, 1, 1);
   proc.onaudioprocess = (e) => {
     if (!current) return;
-    try { current.rec.acceptWaveformFloat(autoGain(current, to16k(e.inputBuffer.getChannelData(0), ctx.sampleRate)), RATE); current.frames++; } catch (err) {}
+    const input = e.inputBuffer.getChannelData(0);
+    current.raw.push(plain16k(input, ctx.sampleRate));
+    try { current.rec.acceptWaveformFloat(autoGain(current, to16k(input, ctx.sampleRate)), RATE); current.frames++; } catch (err) {}
   };
   src.connect(proc);
   proc.connect(ctx.destination);
@@ -190,6 +195,21 @@ function show() {
 }
 
 // automatic volume: quiet kids far from the phone are brought up (at most 8x), loud ones are left alone
+function plain16k(input, from) {
+  const ratio = from / RATE, n = Math.floor(input.length / ratio), out = new Float32Array(n);
+  for (let k = 0; k < n; k++) out[k] = input[Math.floor(k * ratio)];
+  return out;
+}
+const recordings = [];
+function wavFile(samples, name) {
+  const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+  const w = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, RATE, true);
+  v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, samples.length * 2, true);
+  for (let k = 0; k < samples.length; k++) v.setInt16(44 + k * 2, Math.max(-1, Math.min(1, samples[k])) * 32767, true);
+  return new File([buf], name, { type: "audio/wav" });
+}
 function autoGain(turn, chunk) {
   let p = 0; for (const x of chunk) p = Math.max(p, Math.abs(x));
   turn.peak = Math.max((turn.peak || 0) * 0.98, p);
@@ -215,7 +235,7 @@ async function listen() {
   const t0 = performance.now();
   // a recognizer with this word's small list; removed after its final answer has come back
   const rec = new model.KaldiRecognizer(RATE, smallGrammar(it.w));
-  const turn = { rec, frames: 0, partials: [], text: null };
+  const turn = { rec, frames: 0, partials: [], text: null, raw: [] };
   rec.on("partialresult", (m) => current === turn && turn.onPartial(m.result.partial));
   rec.on("result", (m) => current === turn && turn.onResult((m.result.text || "").trim()));
   rec.on("error", (m) => current === turn && turn.onError(m.error));
@@ -239,8 +259,12 @@ async function listen() {
     $("result").innerHTML = heardWords.length
       ? `<div class="verdict ${pass ? "yes" : "no"}">${pass ? "⭐ 唸對了！" : "🤔 聽成別的字"}</div><div class="small">聽到：「${said}」｜${ms} ms</div>`
       : `<div class="verdict no">沒聽清楚，再唸一次</div><div class="small">${said ? "聽到：「" + said + "」" : ""}</div>`;
+    const total = turn.raw.reduce((n, c) => n + c.length, 0), audio = new Float32Array(total);
+    let off = 0; for (const c of turn.raw) { audio.set(c, off); off += c.length; }
     lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass, heard: said || "(nothing)", frames: turn.frames, ms, why,
                   mode: standalone ? "主畫面" : "分頁", truth: "" };
+    recordings.push({ entry: lastEntry, audio });
+    $("nrec").textContent = recordings.length;
     log.push(lastEntry); save(); $("manual").hidden = false; renderLog();
   };
   turn.onPartial = (p) => { if (p) { turn.partials.push(p); trace("partial: " + p); } };
@@ -279,8 +303,21 @@ $("listen").onclick = () => { const a = new Audio("../audio/en/" + WORDS[i].w + 
 $("mic").onclick = listen;
 $("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
 $("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
+$("share").onclick = async () => {
+  if (!recordings.length) return alert("還沒有錄音");
+  const who = { "小一": "g1", "小三": "g3", "大人": "adult" };
+  const truth = { "對": "said-right", "錯": "said-wrong" };
+  const safe = (t) => (t || "nothing").replace(/[^a-z\[\] ]/gi, "").trim().replace(/\s+/g, "-") || "nothing";
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  const files = recordings.map((r, k) => wavFile(r.audio,
+    `${stamp}_${String(k + 1).padStart(2, "0")}_${who[r.entry.kid] || "x"}_${r.entry.word}_${truth[r.entry.truth] || "unmarked"}_${r.entry.pass ? "app-pass" : "app-fail"}_heard-${safe(r.entry.heard)}.wav`));
+  try {
+    if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: "單字辨識錄音" });
+    else files.forEach((f) => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); });
+  } catch (e) { if (e.name !== "AbortError") alert("分享失敗：" + e.message); }
+};
 $("copy").onclick = async () => {
-  const header = `v4.3 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const header = `v4.4 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
   const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
