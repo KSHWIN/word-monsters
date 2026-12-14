@@ -37,7 +37,7 @@
 </style>
 </head>
 <body>
-<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.5 Vosk 錄音版</small></h1>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.6 Vosk 錄音版</small></h1>
 <div class="box">
   這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
   ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
@@ -111,7 +111,7 @@ function smallGrammar(target, n = 16) {
   let seed = [...target].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
   const pick = [];
   while (pick.length < n && pool.length) { seed = (seed * 1103515245 + 12345) >>> 0; pick.push(pool.splice(seed % pool.length, 1)[0]); }
-  return JSON.stringify([target, ...pick, "[unk]"]);
+  return JSON.stringify([target, `${target} a`, `${target} uh`, `${target} er`, ...pick, "[unk]"]);
 }
 
 $("load").onclick = async () => {
@@ -178,8 +178,9 @@ async function ensureMic() {
   proc.onaudioprocess = (e) => {
     if (!current) return;
     const input = e.inputBuffer.getChannelData(0);
-    current.raw.push(plain16k(input, ctx.sampleRate));
-    try { current.rec.acceptWaveformFloat(autoGain(current, to16k(input, ctx.sampleRate)), RATE); current.frames++; } catch (err) {}
+    const plain = plain16k(input, ctx.sampleRate);
+    current.raw.push(plain);
+    feedPaths(current, plain, to16k(input, ctx.sampleRate));
   };
   src.connect(proc);
   proc.connect(ctx.destination);
@@ -252,6 +253,11 @@ function wavBytes(pcmBuffer) {
   buf.set(new Uint8Array(pcmBuffer), 44);
   return buf;
 }
+function feedPaths(turn, plain, lowered) {
+  turn.frames++;
+  try { turn.paths[0].rec.acceptWaveformFloat(autoGain(turn.paths[0], plain.slice()), RATE); } catch (err) {}
+  try { turn.paths[1].rec.acceptWaveformFloat(autoGain(turn.paths[1], lowered), RATE); } catch (err) {}
+}
 function autoGain(turn, chunk) {
   let p = 0; for (const x of chunk) p = Math.max(p, Math.abs(x));
   turn.peak = Math.max((turn.peak || 0) * 0.98, p);
@@ -265,7 +271,9 @@ function feedTestClip(turn) {
   let pos = 0;
   const t = setInterval(() => {
     if (current !== turn || pos >= clip.length) { clearInterval(t); return; }
-    turn.rec.acceptWaveformFloat(autoGain(turn, to16k(clip.slice(pos, pos + step), RATE)), RATE); turn.frames++; pos += step;
+    const piece = clip.slice(pos, pos + step);
+    turn.raw.push(piece);
+    feedPaths(turn, piece, to16k(piece, RATE)); pos += step;
   }, 4096 / 44.1);
 }
 async function listen() {
@@ -275,32 +283,32 @@ async function listen() {
   else try { await ensureMic(); }
   catch (e) { $("result").innerHTML = `<div class="verdict no">⚠️ 麥克風打不開</div><div class="small">${e.name}: ${e.message}</div>`; return; }
   const t0 = performance.now();
-  // a recognizer with this word's small list; removed after its final answer has come back
-  const rec = new model.KaldiRecognizer(RATE, smallGrammar(it.w));
-  const turn = { rec, frames: 0, partials: [], text: null, raw: [] };
-  rec.on("partialresult", (m) => current === turn && turn.onPartial(m.result.partial));
-  rec.on("result", (m) => current === turn && turn.onResult((m.result.text || "").trim()));
-  rec.on("error", (m) => current === turn && turn.onError(m.error));
+  const grammar = smallGrammar(it.w);
+  const has = (t) => (" " + (t || "") + " ").includes(" " + it.w + " ");
+  // two recognizers with this word's small list: [0] plain voice, [1] pitched down; either one hearing the word counts
+  const paths = [0, 1].map(() => ({ rec: new model.KaldiRecognizer(RATE, grammar), partials: [], text: null, done: false }));
+  const turn = { paths, frames: 0, raw: [] };
   current = turn;
   $("mic").classList.add("rec");
   $("result").textContent = "👂 正在聽…（唸完會自動停）";
   const trace = (s) => { $("trace").textContent = `🎤 ${s}｜收音 ${turn.frames} 段｜${ctx.sampleRate}→16000Hz`; };
   trace("listening");
-  if (window.__TEST_CLIP__) feedTestClip(turn);
+
   const finish = (why) => {
     if (current !== turn) return;
     current = null;
     clearTimeout(timer);
-    setTimeout(() => { try { rec.remove(); } catch (e) {} }, 3000);
+    setTimeout(() => paths.forEach((p) => { try { p.rec.remove(); } catch (e) {} }), 3000);
     $("mic").classList.remove("rec");
     const ms = Math.round(performance.now() - t0);
-    const said = (turn.text || "").trim();
+    const texts = paths.map((p) => (p.text || p.partials[p.partials.length - 1] || "").trim());
+    const pass = texts.some(has);
+    const said = pass ? texts.find(has) : texts.find((t) => t.split(/\s+/).some((x) => x && x !== "[unk]")) || texts[0] || "";
     const heardWords = said.split(/\s+/).filter((x) => x && x !== "[unk]");
-    const pass = (" " + said + " ").includes(" " + it.w + " ");
-    trace(`${why}｜聽到「${said || "（沒有）"}」｜部分：${turn.partials.slice(-3).join(" / ")}`);
-    $("result").innerHTML = heardWords.length
+    trace(`${why}｜原聲「${texts[0] || "（沒有）"}」｜降音調「${texts[1] || "（沒有）"}」`);
+    $("result").innerHTML = pass || heardWords.length
       ? `<div class="verdict ${pass ? "yes" : "no"}">${pass ? "⭐ 唸對了！" : "🤔 聽成別的字"}</div><div class="small">聽到：「${said}」｜${ms} ms</div>`
-      : `<div class="verdict no">沒聽清楚，再唸一次</div><div class="small">${said ? "聽到：「" + said + "」" : ""}</div>`;
+      : `<div class="verdict no">沒聽清楚，再唸一次</div>`;
     const total = turn.raw.reduce((n, c) => n + c.length, 0), audio = new Float32Array(total);
     let off = 0; for (const c of turn.raw) { audio.set(c, off); off += c.length; }
     lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass, heard: said || "(nothing)", frames: turn.frames, ms, why,
@@ -308,16 +316,26 @@ async function listen() {
     turn.saved = saveRecording(lastEntry, audio).then(showCount);
     log.push(lastEntry); save(); $("manual").hidden = false; renderLog();
   };
-  turn.onPartial = (p) => { if (p) { turn.partials.push(p); trace("partial: " + p); } };
-  turn.onResult = (t) => { if (t || turn.waitingFinal) { turn.text = t; finish(turn.waitingFinal ? "final" : "result"); } };
-  turn.onError = (e) => { turn.text = ""; trace("error " + e); finish("error"); };
-  // give the kid ~4 s; then ask for the final answer
+  const settleIfDone = (why) => {
+    if (paths.some((p) => p.done && has(p.text))) return finish(why);   // either path heard the word: done
+    if (paths.every((p) => p.done)) finish(why);                          // both have answered
+  };
+  paths.forEach((p, k) => {
+    p.rec.on("partialresult", (m) => { if (current === turn && m.result.partial) { p.partials.push(m.result.partial); trace(`${k ? "降音調" : "原聲"} partial: ${m.result.partial}`); } });
+    p.rec.on("result", (m) => {
+      if (current !== turn) return;
+      const t = (m.result.text || "").trim();
+      if (t || turn.waitingFinal) { p.text = t; p.done = true; settleIfDone(turn.waitingFinal ? "final" : "result"); }
+    });
+    p.rec.on("error", (m) => { if (current === turn) { p.done = true; trace("error " + m.error); settleIfDone("error"); } });
+  });
+  if (window.__TEST_CLIP__) feedTestClip(turn);
+  // give the kid ~4 s; then ask both for their final answers (they come back from a background worker)
   const timer = setTimeout(() => {
     trace("time up");
     turn.waitingFinal = true;
-    try { rec.retrieveFinalResult(); } catch (e) {}
-    // the final result comes back from the background worker; wait for it (up to 2.5 s)
-    setTimeout(() => { if (current === turn) { turn.text = turn.text || turn.partials[turn.partials.length - 1] || ""; finish("timeout"); } }, 2500);
+    paths.forEach((p) => { if (!p.done) try { p.rec.retrieveFinalResult(); } catch (e) {} });
+    setTimeout(() => finish("timeout"), 2500);
   }, 4000);
 }
 
@@ -372,7 +390,7 @@ $("share").onclick = async () => {
   } catch (e) { if (e.name !== "AbortError") alert("分享失敗：" + e.message); }
 };
 $("copy").onclick = async () => {
-  const header = `v4.5 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const header = `v4.6 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
   const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
