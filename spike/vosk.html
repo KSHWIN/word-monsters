@@ -37,7 +37,7 @@
 </style>
 </head>
 <body>
-<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4 Vosk</small></h1>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.1 Vosk</small></h1>
 <div class="box">
   這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
   ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
@@ -104,20 +104,42 @@ const GRAMMAR = JSON.stringify([...window.VOCAB, "[unk]"]);
 
 $("load").onclick = async () => {
   $("load").disabled = true;
+  const say = (t) => { $("loadMsg").textContent = t; };
+  const fail = (t) => { say("❌ " + t); $("load").disabled = false; $("load").textContent = "⬇️ 再試一次"; };
   const t0 = performance.now();
-  const tick = setInterval(() => { $("loadMsg").textContent = `下載並準備中… ${Math.round((performance.now() - t0) / 1000)} 秒`; }, 500);
+  const sec = () => Math.round((performance.now() - t0) / 1000);
+  // ① download in the page first so progress and errors are visible (the recognizer then reads it from the cache)
   try {
-    model = await Vosk.createModel(MODEL_URL);
-    clearInterval(tick);
-    $("loadMsg").textContent = `✅ 模型準備好了（${Math.round((performance.now() - t0) / 1000)} 秒）`;
-    $("load").textContent = "✅ 已載入";
-    $("mic").disabled = false;
-    $("result").textContent = "按 🎤 唸唸看";
-  } catch (e) {
-    clearInterval(tick);
-    $("loadMsg").textContent = "載入失敗：" + (e && e.message || e);
-    $("load").disabled = false;
-  }
+    const res = await fetch(MODEL_URL);
+    if (!res.ok) return fail(`下載失敗（HTTP ${res.status}）`);
+    const total = +res.headers.get("content-length") || 41184862;
+    const reader = res.body.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      say(`① 下載中… ${(got / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(0)} MB（${sec()} 秒）`);
+    }
+  } catch (e) { return fail("下載失敗：" + (e && e.message || e)); }
+  // ② unpack and start the recognizer, reporting errors instead of waiting forever
+  say(`② 下載完成，正在準備辨識器…（${sec()} 秒）`);
+  const tick = setInterval(() => say(`② 正在準備辨識器…（${sec()} 秒）`), 1000);
+  const done = (ok, msg) => { clearInterval(tick); clearTimeout(guard); ok ? say(msg) : fail(msg); };
+  const guard = setTimeout(() => done(false, "準備超過 2 分鐘，可能是手機記憶體不夠。請關掉其他 App 後重新整理再試。"), 120000);
+  try {
+    const m = new Vosk.Model(MODEL_URL);
+    m.worker.addEventListener("error", (e) => done(false, "辨識器當掉了：" + (e.message || "worker error")));
+    m.on("error", (msg) => done(false, "辨識器錯誤：" + (msg.error || JSON.stringify(msg))));
+    m.on("load", (msg) => {
+      if (!msg.result) return done(false, "模型載入失敗");
+      model = m;
+      done(true, `✅ 模型準備好了（${sec()} 秒）`);
+      $("load").textContent = "✅ 已載入";
+      $("mic").disabled = false;
+      $("result").textContent = "按 🎤 唸唸看";
+    });
+  } catch (e) { done(false, "辨識器無法啟動：" + (e && e.message || e)); }
 };
 
 const RATE = 16000;
@@ -240,7 +262,7 @@ $("mic").onclick = listen;
 $("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
 $("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
 $("copy").onclick = async () => {
-  const header = `v4 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const header = `v4.1 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
   const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
