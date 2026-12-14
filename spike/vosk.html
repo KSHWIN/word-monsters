@@ -37,7 +37,7 @@
 </style>
 </head>
 <body>
-<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.1 Vosk</small></h1>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.2 Vosk</small></h1>
 <div class="box">
   這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
   ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
@@ -99,8 +99,16 @@ const $ = (id) => document.getElementById(id);
 const standalone = window.navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
 let i = 0, kid = localStorage.getItem("kid") || "小一", lastEntry = null;
 let log = JSON.parse(localStorage.getItem("voskLog") || "[]");
-let model = null, ctx = null, stream = null, proc = null, current = null, rec = null;
-const GRAMMAR = JSON.stringify([...window.VOCAB, "[unk]"]);
+let model = null, ctx = null, stream = null, proc = null, current = null;
+// Choosing among all 350 words mixed up short words (cup→apple, bed→paper). Each word now gets its own small list:
+// the target + 16 different-sounding words + [unk]; in tests that accepted 15/16 right answers and 3/48 wrong ones.
+function smallGrammar(target, n = 16) {
+  const pool = window.VOCAB.filter((w) => w !== target && !w.includes(" ") && w[0] !== target[0] && Math.abs(w.length - target.length) >= 1);
+  let seed = [...target].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
+  const pick = [];
+  while (pick.length < n && pool.length) { seed = (seed * 1103515245 + 12345) >>> 0; pick.push(pool.splice(seed % pool.length, 1)[0]); }
+  return JSON.stringify([target, ...pick, "[unk]"]);
+}
 
 $("load").onclick = async () => {
   $("load").disabled = true;
@@ -194,14 +202,12 @@ async function listen() {
   else try { await ensureMic(); }
   catch (e) { $("result").innerHTML = `<div class="verdict no">⚠️ 麥克風打不開</div><div class="small">${e.name}: ${e.message}</div>`; return; }
   const t0 = performance.now();
-  // one recognizer for the whole page: creating/removing one per word broke after a few words
-  if (!rec) {
-    rec = new model.KaldiRecognizer(RATE, GRAMMAR);
-    rec.on("partialresult", (m) => current && current.onPartial(m.result.partial));
-    rec.on("result", (m) => current && current.onResult((m.result.text || "").trim()));
-    rec.on("error", (m) => current && current.onError(m.error));
-  }
+  // a recognizer with this word's small list; removed after its final answer has come back
+  const rec = new model.KaldiRecognizer(RATE, smallGrammar(it.w));
   const turn = { rec, frames: 0, partials: [], text: null };
+  rec.on("partialresult", (m) => current === turn && turn.onPartial(m.result.partial));
+  rec.on("result", (m) => current === turn && turn.onResult((m.result.text || "").trim()));
+  rec.on("error", (m) => current === turn && turn.onError(m.error));
   current = turn;
   $("mic").classList.add("rec");
   $("result").textContent = "👂 正在聽…（唸完會自動停）";
@@ -212,6 +218,7 @@ async function listen() {
     if (current !== turn) return;
     current = null;
     clearTimeout(timer);
+    setTimeout(() => { try { rec.remove(); } catch (e) {} }, 3000);
     $("mic").classList.remove("rec");
     const ms = Math.round(performance.now() - t0);
     const said = (turn.text || "").trim();
@@ -262,7 +269,7 @@ $("mic").onclick = listen;
 $("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
 $("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
 $("copy").onclick = async () => {
-  const header = `v4.1 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const header = `v4.2 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
   const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
