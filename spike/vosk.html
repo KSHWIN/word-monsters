@@ -37,15 +37,16 @@
 </style>
 </head>
 <body>
-<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.4 Vosk 錄音版</small></h1>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.5 Vosk 錄音版</small></h1>
 <div class="box">
   這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
   ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
   ② 選小朋友，讓他按 🎤 唸，<b>每個字唸完你按 ✅ 或 ❌</b>（實際唸得對不對）<br>
   ③ <b>連續唸 10 個字以上</b>，看是不是每次都聽得到<br>
   ④ 按「📋 複製測試紀錄」貼給 Claude<br>
-  ⑤ <b>錄音版</b>：每次唸的聲音都會暫存，唸完一輪按「📤 分享錄音」，存到「檔案」或傳到 LINE，再放到電腦給 Claude。<br>
-  <span style="color:#c33">錄音只暫存在這個頁面，<b>重新整理或關掉就會消失</b>，請唸完就分享。錄音不會自動上傳到任何地方。</span>
+  ⑤ <b>錄音版</b>：每次唸的聲音都會存起來（重新整理也不會不見），唸完按「📤 分享錄音」會打包成<b>一個壓縮檔</b>。<br>
+  　<b>電腦</b>：直接存到「下載」資料夾。<b>手機</b>：選 LINE、檔案或 Email 傳給自己。<br>
+  <span style="color:#777">錄音只存在這台裝置，不會自動上傳到任何地方。</span>
 </div>
 <div class="box" id="loadBox">
   <button class="big" id="load">⬇️ 載入辨識模型（約 40MB）</button>
@@ -200,15 +201,56 @@ function plain16k(input, from) {
   for (let k = 0; k < n; k++) out[k] = input[Math.floor(k * ratio)];
   return out;
 }
-const recordings = [];
-function wavFile(samples, name) {
-  const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+const DB = new Promise((ok, bad) => {
+  const r = indexedDB.open("voskRecordings", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("rec", { autoIncrement: true });
+  r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error);
+});
+async function store(mode, fn) {
+  const db = await DB;
+  return new Promise((ok, bad) => { const tx = db.transaction("rec", mode); const req = fn(tx.objectStore("rec")); tx.oncomplete = () => ok(req && req.result); tx.onerror = () => bad(tx.error); });
+}
+const saveRecording = (entry, audio) => {
+  const pcm = new Int16Array(audio.length);
+  for (let k = 0; k < audio.length; k++) pcm[k] = Math.max(-1, Math.min(1, audio[k])) * 32767;
+  return store("readwrite", (os) => os.add({ entry: { ...entry }, pcm: pcm.buffer }));
+};
+const allRecordings = () => store("readonly", (os) => os.getAll());
+const clearRecordings = () => store("readwrite", (os) => os.clear());
+const showCount = async () => { $("nrec").textContent = (await allRecordings()).length; };
+
+// one ZIP (stored, no compression) so chat apps that limit attachments still get everything
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (b) => { let c = 0xffffffff; for (let k = 0; k < b.length; k++) c = CRC[(c ^ b[k]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const size = central.reduce((n, p) => n + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+}
+function wavBytes(pcmBuffer) {
+  const n = pcmBuffer.byteLength, buf = new Uint8Array(44 + n), v = new DataView(buf.buffer);
   const w = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
-  w(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt ");
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, RATE, true);
-  v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, samples.length * 2, true);
-  for (let k = 0; k < samples.length; k++) v.setInt16(44 + k * 2, Math.max(-1, Math.min(1, samples[k])) * 32767, true);
-  return new File([buf], name, { type: "audio/wav" });
+  v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n, true);
+  buf.set(new Uint8Array(pcmBuffer), 44);
+  return buf;
 }
 function autoGain(turn, chunk) {
   let p = 0; for (const x of chunk) p = Math.max(p, Math.abs(x));
@@ -263,8 +305,7 @@ async function listen() {
     let off = 0; for (const c of turn.raw) { audio.set(c, off); off += c.length; }
     lastEntry = { t: new Date().toLocaleString(), kid, word: it.w, pass, heard: said || "(nothing)", frames: turn.frames, ms, why,
                   mode: standalone ? "主畫面" : "分頁", truth: "" };
-    recordings.push({ entry: lastEntry, audio });
-    $("nrec").textContent = recordings.length;
+    turn.saved = saveRecording(lastEntry, audio).then(showCount);
     log.push(lastEntry); save(); $("manual").hidden = false; renderLog();
   };
   turn.onPartial = (p) => { if (p) { turn.partials.push(p); trace("partial: " + p); } };
@@ -298,31 +339,46 @@ function renderLog() {
 }
 
 document.querySelectorAll(".kids button").forEach((b) => b.onclick = () => { kid = b.dataset.kid; localStorage.setItem("kid", kid); show(); });
-document.querySelectorAll(".manual button").forEach((b) => b.onclick = () => { if (lastEntry) { lastEntry.truth = b.dataset.truth; save(); renderLog(); } $("manual").hidden = true; });
+document.querySelectorAll(".manual button").forEach((b) => b.onclick = async () => {
+  if (lastEntry) {
+    lastEntry.truth = b.dataset.truth; save(); renderLog();
+    const t = lastEntry.t, truth = lastEntry.truth;
+    const db = await DB;
+    const tx = db.transaction("rec", "readwrite"), os = tx.objectStore("rec");
+    os.openCursor(null, "prev").onsuccess = (e) => { const c = e.target.result; if (c && c.value.entry.t === t) { c.value.entry.truth = truth; c.update(c.value); } };
+  }
+  $("manual").hidden = true;
+});
 $("listen").onclick = () => { const a = new Audio("../audio/en/" + WORDS[i].w + ".mp3"); a.play().catch(() => {}); };
 $("mic").onclick = listen;
 $("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
 $("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
 $("share").onclick = async () => {
-  if (!recordings.length) return alert("還沒有錄音");
+  const recs = await allRecordings();
+  if (!recs.length) return alert("還沒有錄音");
   const who = { "小一": "g1", "小三": "g3", "大人": "adult" };
   const truth = { "對": "said-right", "錯": "said-wrong" };
   const safe = (t) => (t || "nothing").replace(/[^a-z\[\] ]/gi, "").trim().replace(/\s+/g, "-") || "nothing";
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
-  const files = recordings.map((r, k) => wavFile(r.audio,
-    `${stamp}_${String(k + 1).padStart(2, "0")}_${who[r.entry.kid] || "x"}_${r.entry.word}_${truth[r.entry.truth] || "unmarked"}_${r.entry.pass ? "app-pass" : "app-fail"}_heard-${safe(r.entry.heard)}.wav`));
+  const files = recs.map((r, k) => ({
+    name: `${String(k + 1).padStart(3, "0")}_${who[r.entry.kid] || "x"}_${r.entry.word}_${truth[r.entry.truth] || "unmarked"}_${r.entry.pass ? "app-pass" : "app-fail"}_heard-${safe(r.entry.heard)}.wav`,
+    data: wavBytes(r.pcm),
+  }));
+  const file = new File([zip(files)], `recordings-${stamp}.zip`, { type: "application/zip" });
+  const phone = /iPhone|iPad|Android/.test(navigator.userAgent);
   try {
-    if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: "單字辨識錄音" });
-    else files.forEach((f) => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); });
+    if (phone && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: "單字辨識錄音" });
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); alert(`已存到「下載」資料夾：${file.name}（${recs.length} 個錄音）`); }
   } catch (e) { if (e.name !== "AbortError") alert("分享失敗：" + e.message); }
 };
 $("copy").onclick = async () => {
-  const header = `v4.4 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const header = `v4.5 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
   const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
 };
-$("clear").onclick = () => { if (confirm("清除所有測試紀錄？")) { log = []; save(); renderLog(); } };
+$("clear").onclick = async () => { if (confirm("清除所有測試紀錄和錄音？")) { log = []; save(); renderLog(); await clearRecordings(); showCount(); } };
+showCount();
 show();
 </script>
 </body>
