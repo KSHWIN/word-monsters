@@ -37,7 +37,7 @@
 </style>
 </head>
 <body>
-<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.2 Vosk</small></h1>
+<h1>🎤 手機內建辨識測試 <small style="font-size:12px;color:#888">v4.3 Vosk</small></h1>
 <div class="box">
   這一版<b>不用 iPhone 的語音辨識</b>，改用放在網頁裡的小模型，只在 350 個單字裡挑最像的一個。<br>
   ① 用 <b>Wi-Fi</b> 按「載入辨識模型」（約 40MB，第一次要等一下）<br>
@@ -151,8 +151,11 @@ $("load").onclick = async () => {
 };
 
 const RATE = 16000;
+// Kids' voices are higher than the adult voices the model learned from. Producing 1.25x more samples than the
+// model's rate lowers the pitch (and slows the word) so it sounds more adult; adults are unaffected in tests.
+const WARP = 1.25;
 function to16k(input, from) {
-  const ratio = from / RATE, n = Math.floor(input.length / ratio), out = new Float32Array(n);
+  const ratio = from / (RATE * WARP), n = Math.floor(input.length / ratio), out = new Float32Array(n);
   for (let k = 0; k < n; k++) {
     const a = Math.floor(k * ratio), b = Math.min(input.length, Math.floor((k + 1) * ratio));
     let sum = 0; for (let j = a; j < b; j++) sum += input[j];
@@ -170,7 +173,7 @@ async function ensureMic() {
   proc = ctx.createScriptProcessor(4096, 1, 1);
   proc.onaudioprocess = (e) => {
     if (!current) return;
-    try { current.rec.acceptWaveformFloat(to16k(e.inputBuffer.getChannelData(0), ctx.sampleRate), 16000); current.frames++; } catch (err) {}
+    try { current.rec.acceptWaveformFloat(autoGain(current, to16k(e.inputBuffer.getChannelData(0), ctx.sampleRate)), RATE); current.frames++; } catch (err) {}
   };
   src.connect(proc);
   proc.connect(ctx.destination);
@@ -186,13 +189,21 @@ function show() {
   renderLog();
 }
 
+// automatic volume: quiet kids far from the phone are brought up (at most 8x), loud ones are left alone
+function autoGain(turn, chunk) {
+  let p = 0; for (const x of chunk) p = Math.max(p, Math.abs(x));
+  turn.peak = Math.max((turn.peak || 0) * 0.98, p);
+  const g = Math.min(8, 0.9 / Math.max(turn.peak, 0.05));
+  for (let k = 0; k < chunk.length; k++) chunk[k] = Math.max(-1, Math.min(1, chunk[k] * g));
+  return chunk;
+}
 // test hook (only used by the automated check): feed a recorded clip instead of the microphone, at real-time pace
 function feedTestClip(turn) {
   const clip = window.__TEST_CLIP__, step = 4096 * RATE / 44100 | 0;
   let pos = 0;
   const t = setInterval(() => {
     if (current !== turn || pos >= clip.length) { clearInterval(t); return; }
-    turn.rec.acceptWaveformFloat(clip.slice(pos, pos + step), RATE); turn.frames++; pos += step;
+    turn.rec.acceptWaveformFloat(autoGain(turn, to16k(clip.slice(pos, pos + step), RATE)), RATE); turn.frames++; pos += step;
   }, 4096 / 44.1);
 }
 async function listen() {
@@ -269,7 +280,7 @@ $("mic").onclick = listen;
 $("prev").onclick = () => { i = (i - 1 + WORDS.length) % WORDS.length; show(); };
 $("next").onclick = () => { i = (i + 1) % WORDS.length; show(); };
 $("copy").onclick = async () => {
-  const header = `v4.2 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
+  const header = `v4.3 Vosk｜${standalone ? "主畫面" : "分頁"}｜${navigator.userAgent}\n${$("summary").innerText}\n`;
   const rows = log.map((x) => [x.t, x.kid, x.word, x.pass ? "判對" : "判錯", x.heard, x.why, "收音" + x.frames, x.ms + "ms", "實際:" + (x.truth || "-")].join("\t")).join("\n");
   try { await navigator.clipboard.writeText(header + rows); alert("已複製，貼給 Claude 就好"); }
   catch { prompt("複製下面的文字：", header + rows); }
