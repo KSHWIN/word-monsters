@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>往內走的冒險地圖（試玩）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
+  html, body { height: 100%; overflow: hidden; background: #8fd3ff; font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; color: #2b2140; }
+  #world { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+  #sky { position: absolute; inset: 0; background: linear-gradient(#7cc8f5 0%, #bfe7ff 38%, #e6f7ff 47%); }
+  #mountains { position: absolute; left: 0; right: 0; top: 0; height: 36%; background: url("../img/world/animals/far.webp") center bottom / cover no-repeat; opacity: .55; }
+  #ground { position: absolute; left: 0; right: 0; bottom: 0; top: 33%; background: linear-gradient(#a7e07f, #6cc24a); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mark { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; will-change: transform, opacity; pointer-events: none; }
+  .isle { width: 190px; height: 150px; border-radius: 48% 52% 46% 54%; border: 5px solid #2b2140; box-shadow: 0 8px 0 #2b2140;
+          display: grid; place-items: center; font-size: 72px; position: relative; }
+  .name { position: absolute; left: 50%; top: -46px; transform: translateX(-50%); white-space: nowrap; background: #fffaf0;
+          border: 4px solid #2b2140; border-radius: 999px; padding: 4px 16px; font-weight: 900; font-size: 26px; box-shadow: 0 4px 0 #2b2140; }
+  .tag { position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%); white-space: nowrap; background: #ff8c42; color: #fff;
+         border: 4px solid #2b2140; border-radius: 999px; padding: 2px 14px; font-weight: 900; font-size: 22px; }
+  .stars { position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%); font-size: 30px; white-space: nowrap; }
+  .cloud { position: absolute; inset: -30px -40px; font-size: 150px; display: grid; place-items: center; filter: drop-shadow(0 6px 0 rgba(0,0,0,.08)); }
+  .locked .isle { filter: grayscale(.7) brightness(1.08); }
+  .now .isle { box-shadow: 0 8px 0 #2b2140, 0 0 0 10px rgba(255, 210, 63, .7); }
+  #party { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; pointer-events: none; display: flex; align-items: flex-end; will-change: transform; }
+  #party img { display: block; }
+  #party .hero { width: 150px; transform: scaleX(-1); }
+  #party .buddy { width: 92px; margin-right: -14px; }
+  .bob #party .hero { animation: bob .35s ease-in-out infinite alternate; }
+  @keyframes bob { from { translate: 0 0; } to { translate: 0 -8px; } }
+  #hud { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; z-index: 5; }
+  .pill { background: #fffaf0; border: 3px solid #2b2140; border-radius: 999px; padding: 6px 14px; font-weight: 900; box-shadow: 0 3px 0 #2b2140; font-size: 16px; }
+  #btns { position: fixed; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+  #btns button { width: 64px; height: 64px; line-height: 1; border-radius: 50%; border: 3px solid #2b2140; box-shadow: 0 4px 0 #2b2140; background: #ffd23f; font-size: 26px; font-weight: 900; }
+  #btns button.me { background: #4cc9f0; font-size: 15px; }
+  #fwd { font-size: 18px !important; }
+  #hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; transition: opacity .6s; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #fffaf0; place-items: center; text-align: center; font-size: 26px; font-weight: 900; padding: 30px; }
+  @media (orientation: portrait) { #rotate { display: grid; } }
+</style>
+</head>
+<body>
+<div id="world">
+  <div id="sky"></div><div id="mountains"></div><div id="ground"></div>
+  <canvas id="road"></canvas>
+  <div id="marks"></div>
+  <div id="party"><img class="buddy" src="../img/world/animals/minion.webp" alt=""><img class="buddy" src="../img/world/animals/boss.webp" alt=""><img class="buddy" src="../img/world/food/minion.webp" alt=""><img class="hero" src="../img/hero/hero.webp" alt=""></div>
+</div>
+<div id="hud"><span class="pill">🗺️ 走過 1 / 12 區・認識 52 個字</span><span class="pill">試玩頁：只有地圖</span></div>
+<div id="btns"><button id="fwd" aria-label="往前看">🔭▲</button><button id="back" aria-label="往回看">▼</button><button id="me" class="me" aria-label="回到我">回到我</button></div>
+<div id="hint" class="pill">👆 手指往上滑＝往前走，往下滑＝回頭看</div>
+<div id="rotate"><div>📱↻<br>請把手機轉橫</div></div>
+<script>
+// Throwaway prototype: a road that goes INTO the screen; regions stand along it, further ones smaller and foggier.
+const REGIONS = [
+  ["🌲", "動物森林", "#9be38a", "done", 2], ["🍰", "美食市集", "#ffc6a8", "now", "第 2 / 6 關"], ["🌈", "彩虹谷", "#d9c7ff", "locked"],
+  ["⏰", "數字鐘塔", "#ffe28a", "locked"], ["⛰️", "巨人山谷", "#c8e6a0", "locked"], ["🏘️", "友善小鎮", "#ffd0de", "locked"],
+  ["🏫", "魔法學院", "#bfe0ff", "locked"], ["🧸", "玩具工廠", "#ffd79a", "locked"], ["👑", "換裝城堡", "#e7c3ff", "locked"],
+  ["🏠", "迷宮大宅", "#d4c4a8", "locked"], ["🚂", "機械港口", "#b8d4e0", "locked"], ["⭐", "星空山頂", "#c3c8ff", "locked"],
+];
+const GAP = 560;                 // world distance between regions
+const NOW = 1;                   // index of the current region (the hero stands here)
+const F = 430;                   // focal length
+const CAM_BACK = 950;            // camera stands this far behind the point it looks at
+const LOOK = 320;                // the camera stops this far before a region, so the region sits mid-screen with the road ahead
+const marks = document.getElementById("marks");
+const els = REGIONS.map(([icon, name, col, st, extra], i) => {
+  const d = document.createElement("div");
+  d.className = "mark " + st;
+  d.innerHTML = `<div class="isle" style="background:${col}">${icon}` +
+    `<div class="name">${name}${st === "done" ? " ✓" : ""}</div>` +
+    (st === "done" ? `<div class="stars">${"⭐".repeat(extra)}${"☆".repeat(3 - extra)}</div>` : "") +
+    (st === "now" ? `<div class="tag">${extra}</div>` : "") +
+    (st === "locked" ? `<div class="cloud">☁️</div>` : "") + `</div>`;
+  marks.appendChild(d);
+  return d;
+});
+const party = document.getElementById("party");
+const road = document.getElementById("road"), g = road.getContext("2d");
+let W = 0, H = 0, horizon = 0;
+// the road winds gently left and right as it goes away
+const sideX = (z) => Math.sin(z / 900) * 260;
+const regionX = (i) => sideX(i * GAP) + (i % 2 ? 300 : -300);
+let cam = NOW * GAP - LOOK, vel = 0, target = null, moving = false;
+const stopAt = (i) => i * GAP - LOOK;
+
+function project(x, z) {          // world (x on the ground, z ahead) -> screen; null when behind the camera
+  const dz = z - cam + CAM_BACK;
+  if (dz <= 20) return null;
+  const s = F / dz;
+  return { x: W / 2 + (x - sideX(cam)) * s, y: horizon + (H * 0.66) * (CAM_BACK / dz) * 0.95, s };
+}
+function resize() {
+  const dpr = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight; horizon = H * 0.34;
+  road.width = W * dpr; road.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function drawRoad() {
+  g.clearRect(0, 0, W, H);
+  const pts = [];
+  for (let z = cam - CAM_BACK + 30; z < cam + GAP * 12; z += 40) { const p = project(sideX(z), z); if (p) pts.push([p, z]); }
+  // road body
+  g.beginPath();
+  pts.forEach(([p], k) => { const w = 260 * p.s; k ? g.lineTo(p.x - w, p.y) : g.moveTo(p.x - w, p.y); });
+  for (let k = pts.length - 1; k >= 0; k--) { const [p] = pts[k]; g.lineTo(p.x + 260 * p.s, p.y); }
+  g.closePath(); g.fillStyle = "#e9d6a6"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke();
+  // dashes that slide as you walk
+  g.strokeStyle = "#fffaf0";
+  for (let k = 1; k < pts.length; k++) {
+    const [a, za] = pts[k - 1], [b] = pts[k];
+    if (Math.floor(za / 80) % 2) continue;
+    g.lineWidth = Math.max(1, 14 * a.s); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+  }
+}
+function place(el, x, z, baseW) {
+  const p = project(x, z);
+  if (!p || p.y < horizon - 2) { el.style.opacity = 0; return; }
+  const dist = z - cam;
+  const fog = Math.max(0, Math.min(1, 1 - (dist - GAP * 1.5) / (GAP * 6), (dist + 150) / 120));  // far away: fog; passed behind you: fade
+  el.style.opacity = fog;
+  el.style.zIndex = String(10000 - Math.round(z));
+  el.style.transform = `translate(${p.x - baseW / 2}px, ${p.y}px) translateY(-100%) scale(${p.s * 1.7})`;
+}
+function frame() {
+  if (target !== null) { cam += (target - cam) * 0.12; if (Math.abs(target - cam) < 1) { cam = target; target = null; } }
+  else if (Math.abs(vel) > 0.1) { cam += vel; vel *= 0.92; }
+  cam = Math.max(stopAt(0) - GAP * 0.4, Math.min(stopAt(REGIONS.length - 1), cam));
+  document.body.classList.toggle("bob", moving || target !== null || Math.abs(vel) > 1);
+  drawRoad();
+  els.forEach((el, i) => place(el, regionX(i), i * GAP, 190));
+  place(party, sideX(NOW * GAP - 200) - 200, NOW * GAP - 200, 380);
+  requestAnimationFrame(frame);
+}
+// drag up = walk forward, drag down = look back; on release, settle on the nearest region
+let lastY = null;
+const world = document.getElementById("world");
+world.addEventListener("pointerdown", (e) => { lastY = e.clientY; vel = 0; target = null; moving = true; world.setPointerCapture(e.pointerId); hideHint(); });
+world.addEventListener("pointermove", (e) => { if (lastY === null) return; const dy = lastY - e.clientY; lastY = e.clientY; cam += dy * 3; vel = dy * 3; });
+const release = () => { if (lastY === null) return; lastY = null; moving = false;
+  const ahead = cam + vel * 12; target = stopAt(Math.max(0, Math.min(REGIONS.length - 1, Math.round((ahead + LOOK) / GAP)))); vel = 0; };
+world.addEventListener("pointerup", release); world.addEventListener("pointercancel", release);
+world.addEventListener("wheel", (e) => { target = null; vel += e.deltaY * 0.3; hideHint(); clearTimeout(world._t); world._t = setTimeout(() => { target = stopAt(Math.max(0, Math.min(REGIONS.length - 1, Math.round((cam + LOOK) / GAP)))); }, 180); }, { passive: true });
+document.getElementById("fwd").onclick = () => { hideHint(); target = stopAt(Math.min(REGIONS.length - 1, Math.round((cam + LOOK) / GAP) + 1)); };
+document.getElementById("back").onclick = () => { hideHint(); target = stopAt(Math.max(0, Math.round((cam + LOOK) / GAP) - 1)); };
+document.getElementById("me").onclick = () => { target = stopAt(NOW); };
+function hideHint() { document.getElementById("hint").style.opacity = 0; }
+addEventListener("resize", resize); resize(); frame();
+</script>
+</body>
+</html>
