@@ -52,6 +52,13 @@
   #toast { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 8; font-size: 30px; opacity: 0; transition: opacity .3s; }
   #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #fffaf0; place-items: center; text-align: center; font-size: 26px; font-weight: 900; padding: 30px; }
   @media (orientation: portrait) { #rotate { display: grid; } }
+  .art-d #ground { background: linear-gradient(#3d6b2c, #2c5520); }
+  .art-d #far { left: 0; right: 0; height: 52%; background-position: center 64%; background-size: cover; }
+  .art-d #far::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(transparent, #3d6b2c); }
+  .art-d #party { left: 5%; }
+  .art-d #party .hero { height: 46vh; filter: drop-shadow(0 6px 6px rgba(0,0,0,.35)); }
+  .art-d #foe .body { filter: drop-shadow(0 8px 6px rgba(0,0,0,.3)); }
+  .art-d .walking #party img, .art-d.walking #party img { animation: step .26s ease-in-out infinite alternate; }
 </style>
 </head>
 <body>
@@ -67,11 +74,18 @@
 <script>
 // Throwaway prototype: the battle scene as a real road into the screen. Beat a monster → the party walks on,
 // the roadside streams past, and the next monster (already standing far down the road) grows as you come near.
-const FOES = [["minion", "動物怪獸", 2], ["elite", "動物怪獸", 3], ["champion", "動物怪獸", 3], ["boss", "👑 森林大魔王", 5]];
+const useArt = new URLSearchParams(location.search).get("art") === "d";
+const FOES = useArt ? [["minion", "浣熊怪", 2], ["minion", "浣熊怪", 3], ["boss", "👑 森林熊大王", 5]]
+  : [["minion", "動物怪獸", 2], ["elite", "動物怪獸", 3], ["champion", "動物怪獸", 3], ["boss", "👑 森林大魔王", 5]];
 const WORDS = ["pig", "cat", "dog", "cow", "duck", "horse", "sheep", "bird", "fish", "rabbit"];
 const ROAD = 300, F = 520, EYE = 260, FIGHT = 900, WALK = 2400;
 const objs = document.getElementById("objs"), road = document.getElementById("road"), g = road.getContext("2d");
-document.getElementById("far").style.backgroundImage = 'url("../img/world/animals/far.webp")';
+document.getElementById("far").style.backgroundImage = useArt ? 'url("art-d/backdrop.webp")' : 'url("../img/world/animals/far.webp")';
+if (useArt) {
+  document.body.classList.add("art-d");
+  document.querySelector("#party").innerHTML = '<img class="hero" src="art-d/hero_idle.webp" alt="">';
+}
+const pose = (p) => { if (useArt) document.querySelector("#party .hero").src = `art-d/hero_${p}.webp`; };
 let W = 0, H = 0, horizon = 0, cam = 0, walk = null, bob = 0;
 
 function project(x, y, z) {
@@ -85,7 +99,6 @@ function add(el, x, z, w) { el.classList.add("obj"); el.style.width = w + "px"; 
 
 // roadside props: the style D pictures when they exist, emoji until then
 const PROPS = [["prop_tree", "🌳", 330], ["prop_pine", "🌲", 330], ["prop_bush", "🌿", 170], ["prop_mushroom", "🍄", 120], ["prop_rock", "🪨", 140], ["prop_flowers", "🌼", 110]];
-const useArt = new URLSearchParams(location.search).get("art") === "d";
 function prop(k, side, z) {
   const [name, emo, w] = PROPS[(k * 5 + (side > 0 ? 2 : 0)) % PROPS.length];
   const d = document.createElement("div"); d.className = "prop";
@@ -101,7 +114,7 @@ const foeEl = document.createElement("div"); foeEl.id = "foe"; foeEl.innerHTML =
 let foeIdx = 0, hp = 0, foe = add(foeEl, 90, FIGHT, 300);
 function setFoe(i) {
   const [look, name, max] = FOES[i];
-  foeEl.querySelector("img").src = useArt && look === "minion" ? "art-d/minion.webp" : useArt && look === "boss" ? "art-d/boss.webp" : `../img/world/animals/${look}.webp`;
+  foeEl.querySelector("img").src = useArt ? `art-d/${look}.webp` : `../img/world/animals/${look}.webp`;
   foe.w = look === "boss" ? 420 : 300; foeEl.style.width = foe.w + "px";
   foe.z = cam + (walk ? WALK : 0) + FIGHT;
   hp = max; foeEl.dataset.max = max; foeEl.className = "obj hop";
@@ -115,8 +128,8 @@ function drawRoad() {
   g.clearRect(0, 0, W, H);
   const far = project(0, 0, cam + 60000), nl = project(-ROAD, 0, cam + 30), nr = project(ROAD, 0, cam + 30);
   g.beginPath(); g.moveTo(nl.x, nl.y); g.lineTo(far.x - 1, far.y); g.lineTo(far.x + 1, far.y); g.lineTo(nr.x, nr.y); g.closePath();
-  g.fillStyle = "#e6cf98"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke();
-  g.strokeStyle = "#fffaf0";
+  if (useArt) { const gr = g.createLinearGradient(0, horizon, 0, H); gr.addColorStop(0, "#8f6640"); gr.addColorStop(1, "#c99a66"); g.fillStyle = gr; } else g.fillStyle = "#e6cf98"; g.fill(); if (!useArt) { g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke(); }
+  g.strokeStyle = useArt ? "rgba(232, 196, 150, .8)" : "#fffaf0";
   for (let z = Math.floor(cam / 180) * 180; z < cam + 9000; z += 180) {
     const a = project(0, 0, z), b = project(0, 0, z + 90);
     if (!a || !b) continue;
@@ -149,7 +162,7 @@ function nextWord() { wi = (wi + 1) % WORDS.length; document.getElementById("wor
 function hit() {
   if (walk || hp <= 0) return;
   const hero = document.querySelector("#party .hero");
-  hero.classList.remove("lunge"); void hero.offsetWidth; hero.classList.add("lunge");
+  hero.classList.remove("lunge"); void hero.offsetWidth; hero.classList.add("lunge"); pose("attack"); setTimeout(() => pose("idle"), 450);
   setTimeout(() => {
     hp--;
     foeEl.className = "obj hit";
@@ -162,6 +175,7 @@ function hit() {
       foeEl.className = "obj poof";
       const toast = document.getElementById("toast");
       const last = foeIdx === FOES.length - 1;
+      pose("cheer"); setTimeout(() => pose("idle"), 1300);
       toast.textContent = last ? "🎉 打倒大魔王！再走一次 →" : "打倒了！往前走 →"; toast.style.opacity = 1;
       setTimeout(() => {
         toast.style.opacity = 0;
