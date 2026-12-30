@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>往內走的打怪畫面（試玩）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
+  html, body { height: 100%; overflow: hidden; background: #8fd3ff; font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; color: #2b2140; }
+  #world { position: fixed; inset: 0; overflow: hidden; }
+  #sky { position: absolute; inset: 0; background: linear-gradient(#6ec2f3 0%, #bfe7ff 30%, #e8f8ff 40%); }
+  #far { position: absolute; left: -5%; right: -5%; top: 0; height: 47%; background: center bottom / cover no-repeat; }
+  #ground { position: absolute; left: 0; right: 0; bottom: 0; top: 40%; background: linear-gradient(#a9dc80, #4fa83a); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .obj { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; will-change: transform, opacity; pointer-events: none; line-height: 1; }
+  .obj img { display: block; width: 100%; height: auto; }
+  .prop.emoji { text-align: center; }
+  #foe { transition: none; }
+  #foe .body { width: 100%; transform-origin: 50% 100%; }
+  #foe.hop .body { animation: hop .32s ease-in-out infinite alternate; }
+  #foe.hit .body { animation: shake .35s; filter: brightness(1.6); }
+  #foe.poof .body { animation: poof .6s forwards; }
+  @keyframes hop { to { transform: translateY(-6%) rotate(-3deg); } }
+  @keyframes shake { 25% { transform: translateX(-8%) rotate(-6deg); } 75% { transform: translateX(8%) rotate(6deg); } }
+  @keyframes poof { to { transform: scale(.2) rotate(40deg); opacity: 0; } }
+  #party { position: fixed; left: 2%; bottom: 3%; z-index: 6; display: flex; align-items: flex-end; gap: 0; pointer-events: none; }
+  #party img { height: 20vh; }
+  #party .hero { height: 34vh; margin-left: -1vh; }
+  .walking #party img { animation: step .26s ease-in-out infinite alternate; }
+  .walking #party img:nth-child(2) { animation-delay: .1s; }
+  #party .hero.lunge { animation: lunge .35s; }
+  @keyframes step { from { translate: 0 0; } to { translate: 0 -2.2vh; } }
+  @keyframes lunge { 50% { translate: 9vw -3vh; rotate: 8deg; } }
+  .pill { background: #fffaf0; border: 3px solid #2b2140; border-radius: 999px; padding: 4px 14px; font-weight: 900; box-shadow: 0 3px 0 #2b2140; font-size: 16px; white-space: nowrap; }
+  #top { position: fixed; left: 10px; right: 10px; top: 8px; z-index: 7; display: flex; gap: 8px; align-items: center; }
+  #top .title { background: #4cc9f0; font-size: 18px; }
+  #top .sp { flex: 1; }
+  #monbar { position: fixed; right: 10px; top: 52px; z-index: 7; display: flex; gap: 8px; align-items: center; }
+  #hp { width: 150px; height: 16px; border: 3px solid #2b2140; border-radius: 999px; background: #fff; overflow: hidden; }
+  #hp i { display: block; height: 100%; background: #ff5d73; transition: width .3s; }
+  #card { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px;
+          background: #fffaf0; border: 3px solid #2b2140; border-radius: 18px; padding: 6px 14px 6px 8px; box-shadow: 0 4px 0 #2b2140; transition: opacity .3s; }
+  #card img { height: 15vh; }
+  #card b { font-size: 20px; }
+  .walking #card { opacity: 0; }
+  #hit { position: fixed; right: 14px; bottom: 14px; z-index: 7; width: 108px; height: 108px; border-radius: 50%; border: 4px solid #2b2140;
+         box-shadow: 0 5px 0 #2b2140; background: #3ddc84; font-size: 17px; font-weight: 900; line-height: 1.25; }
+  #hit:disabled { opacity: .45; }
+  #dmg { position: fixed; z-index: 8; font-size: 44px; font-weight: 900; color: #ff3d5a; -webkit-text-stroke: 2px #fff; opacity: 0; pointer-events: none; }
+  #dmg.show { animation: dmg .7s; }
+  @keyframes dmg { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 0 -60px; } }
+  #toast { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 8; font-size: 30px; opacity: 0; transition: opacity .3s; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #fffaf0; place-items: center; text-align: center; font-size: 26px; font-weight: 900; padding: 30px; }
+  @media (orientation: portrait) { #rotate { display: grid; } }
+</style>
+</head>
+<body>
+<div id="world"><div id="sky"></div><div id="far"></div><div id="ground"></div><canvas id="road"></canvas><div id="objs"></div></div>
+<div id="top"><span class="pill title">⚔️ 冒險複習</span><span class="sp"></span><span class="pill" id="where">🌲 動物森林・第 1 關</span></div>
+<div id="monbar"><span class="pill" id="mname">動物怪獸</span><div id="hp"><i style="width:100%"></i></div></div>
+<div id="party"><img src="../img/world/food/minion.webp" alt=""><img class="hero" src="../img/hero/hero.webp" alt=""></div>
+<div id="card"><img id="word" src="../img/words/pig.webp" alt=""><b>這是什麼？</b></div>
+<button id="hit">⚔️<br>答對了<br>打一下</button>
+<div id="dmg">-1</div>
+<div id="toast" class="pill">打倒了！往前走 →</div>
+<div id="rotate"><div>📱↻<br>請把手機轉橫</div></div>
+<script>
+// Throwaway prototype: the battle scene as a real road into the screen. Beat a monster → the party walks on,
+// the roadside streams past, and the next monster (already standing far down the road) grows as you come near.
+const FOES = [["minion", "動物怪獸", 2], ["elite", "動物怪獸", 3], ["champion", "動物怪獸", 3], ["boss", "👑 森林大魔王", 5]];
+const WORDS = ["pig", "cat", "dog", "cow", "duck", "horse", "sheep", "bird", "fish", "rabbit"];
+const ROAD = 300, F = 520, EYE = 260, FIGHT = 900, WALK = 2400;
+const objs = document.getElementById("objs"), road = document.getElementById("road"), g = road.getContext("2d");
+document.getElementById("far").style.backgroundImage = 'url("../img/world/animals/far.webp")';
+let W = 0, H = 0, horizon = 0, cam = 0, walk = null, bob = 0;
+
+function project(x, y, z) {
+  const dz = z - cam;
+  if (dz <= 20) return null;
+  const s = F / dz;
+  return { x: W / 2 + x * s * (W / 900), y: horizon + (EYE + bob - y) * s * (H / 600), s: s * (H / 600) };
+}
+const things = [];
+function add(el, x, z, w) { el.classList.add("obj"); el.style.width = w + "px"; objs.appendChild(el); const t = { d: el, x, z, w }; things.push(t); return t; }
+
+// roadside props: the style D pictures when they exist, emoji until then
+const PROPS = [["prop_tree", "🌳", 330], ["prop_pine", "🌲", 330], ["prop_bush", "🌿", 170], ["prop_mushroom", "🍄", 120], ["prop_rock", "🪨", 140], ["prop_flowers", "🌼", 110]];
+const useArt = new URLSearchParams(location.search).get("art") === "d";
+function prop(k, side, z) {
+  const [name, emo, w] = PROPS[(k * 5 + (side > 0 ? 2 : 0)) % PROPS.length];
+  const d = document.createElement("div"); d.className = "prop";
+  if (useArt) d.innerHTML = `<img src="art-d/${name}.webp" alt="">`;
+  else { d.classList.add("emoji"); d.style.fontSize = w + "px"; d.textContent = emo; }
+  const off = ROAD + 90 + ((k * 37) % 220) + w / 2;
+  add(d, side * off, z + ((k * 53) % 110), w);
+}
+for (let z = -200, k = 0; z < WALK * (FOES.length + 1); z += 140, k++) for (const side of [-1, 1]) prop(k, side, z);
+
+// the monster stands on the road, a little right of the middle
+const foeEl = document.createElement("div"); foeEl.id = "foe"; foeEl.innerHTML = `<img class="body" alt="">`;
+let foeIdx = 0, hp = 0, foe = add(foeEl, 90, FIGHT, 300);
+function setFoe(i) {
+  const [look, name, max] = FOES[i];
+  foeEl.querySelector("img").src = useArt && look === "minion" ? "art-d/minion.webp" : useArt && look === "boss" ? "art-d/boss.webp" : `../img/world/animals/${look}.webp`;
+  foe.w = look === "boss" ? 420 : 300; foeEl.style.width = foe.w + "px";
+  foe.z = cam + (walk ? WALK : 0) + FIGHT;
+  hp = max; foeEl.dataset.max = max; foeEl.className = "obj hop";
+  document.getElementById("mname").textContent = name;
+  document.getElementById("hp").firstElementChild.style.width = "100%";
+  document.getElementById("where").textContent = `🌲 動物森林・第 1 關（${i + 1} / ${FOES.length}）`;
+}
+
+function resize() { const dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight; horizon = H * 0.4; road.width = W * dpr; road.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+function drawRoad() {
+  g.clearRect(0, 0, W, H);
+  const far = project(0, 0, cam + 60000), nl = project(-ROAD, 0, cam + 30), nr = project(ROAD, 0, cam + 30);
+  g.beginPath(); g.moveTo(nl.x, nl.y); g.lineTo(far.x - 1, far.y); g.lineTo(far.x + 1, far.y); g.lineTo(nr.x, nr.y); g.closePath();
+  g.fillStyle = "#e6cf98"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke();
+  g.strokeStyle = "#fffaf0";
+  for (let z = Math.floor(cam / 180) * 180; z < cam + 9000; z += 180) {
+    const a = project(0, 0, z), b = project(0, 0, z + 90);
+    if (!a || !b) continue;
+    g.lineWidth = Math.max(1, 22 * a.s); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+  }
+}
+function frame() {
+  if (walk) {
+    const k = Math.min(1, (performance.now() - walk.t0) / walk.ms);
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    cam = walk.from + WALK * e;
+    bob = Math.abs(Math.sin(k * Math.PI * 10)) * 10 * Math.sin(k * Math.PI);
+    if (k >= 1) { walk = null; bob = 0; document.body.classList.remove("walking"); document.getElementById("hit").disabled = false; nextWord(); }
+  }
+  drawRoad();
+  for (const t of things) {
+    const p = project(t.x, 0, t.z);
+    if (!p || p.s > 3.2) { t.d.style.opacity = 0; continue; }
+    const dz = t.z - cam;
+    const fog = Math.max(0, Math.min(1, 1 - (dz - 5000) / 5000));
+    const close = t.d.id === "foe" ? 1 : Math.max(0, Math.min(1, (3.2 - p.s) / 1.2));
+    t.d.style.opacity = Math.min(fog, close);
+    t.d.style.zIndex = String(100000 - Math.round(t.z));
+    t.d.style.transform = `translate(${p.x - t.w / 2}px, ${p.y}px) translateY(-100%) scale(${p.s})`;
+  }
+  requestAnimationFrame(frame);
+}
+let wi = 0;
+function nextWord() { wi = (wi + 1) % WORDS.length; document.getElementById("word").src = `../img/words/${WORDS[wi]}.webp`; }
+function hit() {
+  if (walk || hp <= 0) return;
+  const hero = document.querySelector("#party .hero");
+  hero.classList.remove("lunge"); void hero.offsetWidth; hero.classList.add("lunge");
+  setTimeout(() => {
+    hp--;
+    foeEl.className = "obj hit";
+    const r = foeEl.getBoundingClientRect(), dmg = document.getElementById("dmg");
+    dmg.style.left = r.left + r.width / 2 - 20 + "px"; dmg.style.top = r.top + "px";
+    dmg.classList.remove("show"); void dmg.offsetWidth; dmg.classList.add("show");
+    document.getElementById("hp").firstElementChild.style.width = (hp / +foeEl.dataset.max) * 100 + "%";
+    if (hp > 0) { setTimeout(() => { foeEl.className = "obj hop"; nextWord(); }, 400); return; }
+    setTimeout(() => {
+      foeEl.className = "obj poof";
+      const toast = document.getElementById("toast");
+      const last = foeIdx === FOES.length - 1;
+      toast.textContent = last ? "🎉 打倒大魔王！再走一次 →" : "打倒了！往前走 →"; toast.style.opacity = 1;
+      setTimeout(() => {
+        toast.style.opacity = 0;
+        foeIdx = (foeIdx + 1) % FOES.length;
+        walk = { from: cam, t0: performance.now(), ms: 2600 };
+        document.body.classList.add("walking");
+        setFoe(foeIdx);                            // already standing far down the road: it grows as we walk in
+      }, 900);
+    }, 400);
+  }, 170);
+  document.getElementById("hit").disabled = true;
+  setTimeout(() => { if (!walk && hp > 0) document.getElementById("hit").disabled = false; }, 650);
+}
+document.getElementById("hit").onclick = hit;
+addEventListener("resize", resize); resize(); setFoe(0); frame();
+</script>
+</body>
+</html>
