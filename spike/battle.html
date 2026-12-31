@@ -155,7 +155,7 @@ function bossEntrance() {
   // only the scenery darkens; the boss roars (swells), the ground shakes, a bright title
   for (const id of ["far", "ground", "road"]) document.getElementById(id).animate([{ filter: "none" }, { filter: "brightness(.45)", offset: 0.25 }, { filter: "brightness(.45)", offset: 0.75 }, { filter: "none" }], { duration: 1600 });
   const b = foeBody(); b.animate([{ transform: "none" }, { transform: "scale(1.22, 1.12)", offset: 0.3 }, { transform: "scale(.96, 1.04)", offset: 0.55 }, { transform: "none" }], { duration: 800, delay: 200, easing: "ease-out" });
-  setTimeout(() => shake(12), 380);
+  play("boss", 0.9, 0.8); setTimeout(() => { shake(12); play("ko", 0.8, 0.7); }, 380);
   const t = fx("kofx boss", innerWidth * 0.5, innerHeight * 0.3, "魔王出現！"); t.animate([{ transform: "translate(-50%,-50%) scale(1.8)", opacity: 0 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: 0.25 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 1, offset: 0.8 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 0 }], { duration: 1600 }).finished.then(() => t.remove());
 }
 function setFoe(i) {
@@ -236,6 +236,18 @@ function nextWord() { wi = (wi + 1) % WORDS.length; document.getElementById("wor
 // both freeze for a beat (hit-stop), the monster flashes and is knocked back; the last hit sends it flying.
 // A wrong answer: the monster charges and the shield blocks (kids never lose). ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ---------- game sound effects (Kenney, CC0): decoded once, played through Web Audio so they start instantly ----------
+const AC = new (window.AudioContext || window.webkitAudioContext)();
+const SFX = {};
+for (const n of ["swing", "swing2", "hit", "hit2", "ko", "clang", "coins", "block", "boss", "step1", "step2", "tap", "levelup", "combo"])
+  fetch("sfx/" + n + ".mp3").then((r) => r.arrayBuffer()).then((b) => AC.decodeAudioData(b)).then((buf) => (SFX[n] = buf)).catch(() => {});
+function play(n, vol = 1, rate = 1) {
+  const b = SFX[n]; if (!b) return;
+  const src = AC.createBufferSource(), g = AC.createGain();
+  src.buffer = b; src.playbackRate.value = rate * (0.96 + Math.random() * 0.08); g.gain.value = vol;
+  src.connect(g).connect(AC.destination); src.start();
+}
+addEventListener("pointerdown", () => { if (AC.state !== "running") AC.resume(); }, { capture: true });
 const heroEl = () => document.querySelector("#party .hero");
 const foeBody = () => foeEl.querySelector(".body");
 const KIDNAME = "小米";
@@ -268,7 +280,7 @@ function banner(word, big) {
 // action frames: crouch → leap → slash → land when the pictures exist, else the attack picture
 const FRAMES = {};
 function frame_(name) { if (!useArt) return; const f = FRAMES[name]; heroEl().src = f ? f : (name === "idle" || name === "cheer" ? "art-d/hero_" + name + ".webp" : "art-d/hero_attack.webp"); }
-if (useArt) for (const n of ["crouch", "leap", "slash", "land", "walk1", "walk2", "back"]) { const im = new Image(); im.onload = () => (FRAMES[n] = im.src); im.src = "art-d/hero_" + n + ".webp"; }
+if (useArt) for (const n of ["crouch", "leap", "slash", "land", "walk1", "walk2"]) { const im = new Image(); im.onload = () => (FRAMES[n] = im.src); im.src = "art-d/hero_" + n + ".webp"; }
 async function hit() {
   if (walk || hp <= 0 || busy) return;
   busy = true; lockButtons(true); hideToast();
@@ -287,6 +299,7 @@ async function hit() {
   await h.animate([{ transform: "none" }, { transform: "translate(-4%, 6%) scale(1.08, .86)" }], { duration: isBoss() && last ? 420 : 110, easing: "ease-out", fill: "forwards" }).finished;
   // 2. leap along the road towards the monster (deeper into the picture, so the hero gets smaller)
   frame_("leap");
+  play(combo % 2 ? "swing" : "swing2", 0.9);
   const apex = "translate(" + dx * 0.55 + "px, " + (dy * 0.5 - hr.height * 0.45) + "px) scale(.86) rotate(-10deg)";
   const strike = "translate(" + dx + "px, " + dy + "px) scale(.8) rotate(8deg)";
   await h.animate([{ transform: "translate(-4%, 6%) scale(1.08, .86)" }, { transform: apex }], { duration: 150, easing: "cubic-bezier(.2,.8,.4,1)", fill: "forwards" }).finished;
@@ -300,6 +313,8 @@ async function hit() {
   document.getElementById("world").animate([{ transform: "scale(1)" }, { transform: "scale(1.04)", offset: 0.25 }, { transform: "scale(1)" }], { duration: 300, easing: "ease-out" });
   sl.animate([{ transform: "translate(-50%,-50%) rotate(-40deg) scale(.4)", opacity: 0 }, { transform: "translate(-50%,-50%) rotate(-22deg) scale(1)", opacity: 1, offset: 0.3 },
     { transform: "translate(-50%,-50%) rotate(-12deg) scale(1.15)", opacity: 0 }], { duration: 380, easing: "ease-out" }).finished.then(() => sl.remove());
+  play(last ? "ko" : big ? "hit2" : "hit", last || big ? 1 : 0.9); play("clang", 0.35, big ? 0.85 : 1.1);
+  if (big && !last) play("combo", 0.5);
   b.style.filter = "brightness(2.8) saturate(.2)";
   sparks(cx, cy, big ? 16 : 10, big);
   hp--;
@@ -343,6 +358,7 @@ async function hit() {
   // 6. victory: cheer, then walk on to the next monster
   combo = 0;
   frame_("cheer");
+  setTimeout(() => play("levelup", 0.6), 300);
   h.animate([{ transform: "none" }, { transform: "translateY(-12%)" }, { transform: "none" }, { transform: "translateY(-8%)" }, { transform: "none" }], { duration: 900, easing: "ease-out" });
   const toast = document.getElementById("toast");
   if (foeIdx === FOES.length - 1) { toast.textContent = "🎉 打倒大魔王！再走一次 →"; toast.style.opacity = 1; }
@@ -358,6 +374,7 @@ async function hit() {
   busy = false;
 }
 function coinsFly(x, y) {
+  setTimeout(() => play("coins", 0.8), 650);
   const to = document.getElementById("coins").getBoundingClientRect();
   for (let i = 0; i < 5; i++) {
     const c = fx("coin", x, y, "🪙");
@@ -375,6 +392,7 @@ async function miss() {
   foeEl.className = "obj";
   // the monster hops forward a little and wiggles (teasing, not hurting); a small shield pops up; then the word is heard again
   b.animate([{ transform: "none" }, { transform: "translate(-10%, 2%) rotate(-8deg)" }, { transform: "translate(-6%, 0) rotate(8deg)" }, { transform: "rotate(-4deg)" }, { transform: "none" }], { duration: 520, easing: "ease-in-out" });
+  play("block", 0.45);
   const sh = fx("shieldfx", hr.left + hr.width * 0.85, hr.top + hr.height * 0.5, "🛡️");
   sh.animate([{ transform: "translate(-50%,-50%) scale(.3)", opacity: 0 }, { transform: "translate(-50%,-50%) scale(.9)", opacity: 1, offset: 0.3 }, { transform: "translate(-50%,-50%) scale(.9)", opacity: 0 }], { duration: 600 }).finished.then(() => sh.remove());
   h.animate([{ transform: "none" }, { transform: "translateX(-4%) rotate(-3deg)" }, { transform: "none" }], { duration: 260 });
@@ -393,7 +411,7 @@ function startWalkHero() {
   walkSpot = "translate(" + (innerWidth * 0.36 - (hr.left + hr.width / 2)) + "px, 0) scale(.82)";
   h.animate([{ transform: "none" }, { transform: walkSpot }], { duration: 260, easing: "ease-out", fill: "forwards" });
   let n = 0; frame_("walk1");
-  stepTimer = setInterval(() => { n++; frame_(n % 2 ? "walk2" : "walk1"); }, 190);
+  stepTimer = setInterval(() => { n++; frame_(n % 2 ? "walk2" : "walk1"); play(n % 2 ? "step2" : "step1", 0.35); }, 190);
 }
 async function endWalkHero() {
   clearInterval(stepTimer);
@@ -404,6 +422,7 @@ async function endWalkHero() {
   h.getAnimations().forEach((a) => a.cancel());
   h.style.animation = ""; walkSpot = ""; frame_("idle");
 }
+for (const id of ["hit", "miss"]) document.getElementById(id).addEventListener("pointerdown", () => play("tap", 0.5));
 function lockButtons(on) { document.getElementById("hit").disabled = on; document.getElementById("miss").disabled = on; }
 document.getElementById("hit").onclick = hit;
 document.getElementById("miss").onclick = miss;
