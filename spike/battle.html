@@ -32,35 +32,60 @@
   @keyframes step { from { translate: 0 0; } to { translate: 0 -2.2vh; } }
   @keyframes lunge { 50% { translate: 9vw -3vh; rotate: 8deg; } }
   .pill { background: #fffaf0; border: 3px solid #2b2140; border-radius: 999px; padding: 4px 14px; font-weight: 900; box-shadow: 0 3px 0 #2b2140; font-size: 16px; white-space: nowrap; }
-  #top { position: fixed; left: 10px; right: 10px; top: 8px; z-index: 7; display: flex; gap: 8px; align-items: center; }
-  #top .title { background: #4cc9f0; font-size: 18px; }
-  #top .sp { flex: 1; }
-  #monbar { position: fixed; right: 10px; top: 52px; z-index: 7; display: flex; gap: 8px; align-items: center; }
-  #hp { width: 150px; height: 16px; border: 3px solid #2b2140; border-radius: 999px; background: #fff; overflow: hidden; }
-  #hp i { display: block; height: 100%; background: #ff5d73; transition: width .3s; }
-  #card { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px;
-          background: #fffaf0; border: 3px solid #2b2140; border-radius: 18px; padding: 6px 14px 6px 8px; box-shadow: 0 4px 0 #2b2140; transition: opacity .3s; }
-  #card img { height: 15vh; }
-  #card b { font-size: 20px; }
-  .walking #card { opacity: 0; }
-  #hit { position: fixed; right: 14px; bottom: 14px; z-index: 7; width: 108px; height: 108px; border-radius: 50%; border: 4px solid #2b2140;
-         box-shadow: 0 5px 0 #2b2140; background: #3ddc84; font-size: 17px; font-weight: 900; line-height: 1.25; }
-  #hit:disabled { opacity: .45; }
   #dmg { position: fixed; z-index: 8; font-size: 44px; font-weight: 900; color: #ff3d5a; -webkit-text-stroke: 2px #fff; opacity: 0; pointer-events: none; }
   #dmg.show { animation: dmg .7s; }
   @keyframes dmg { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 0 -60px; } }
   #toast { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 8; font-size: 30px; opacity: 0; transition: opacity .3s; }
   #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #fffaf0; place-items: center; text-align: center; font-size: 26px; font-weight: 900; padding: 30px; }
   @media (orientation: portrait) { #rotate { display: grid; } }
-  #miss { position: fixed; right: 132px; bottom: 14px; z-index: 7; width: 78px; height: 78px; border-radius: 50%; border: 4px solid #2b2140;
-          box-shadow: 0 5px 0 #2b2140; background: #ffd23f; font-size: 15px; font-weight: 900; line-height: 1.2; }
-  #miss:disabled { opacity: .45; }
-  #coins { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 7; }
-  #movebanner { position: fixed; left: 50%; top: 56px; z-index: 8; opacity: 0; pointer-events: none; white-space: nowrap;
-                background: #2b2140; color: #fff; border: 3px solid #fff; border-radius: 14px; padding: 4px 18px; font-size: 22px; font-weight: 900; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+  /* ---------- battle HUD: the scene on the left, a command panel on the right ---------- */
+  :root { --panel: min(32vw, 300px); --ink: #2b2140; --safe-r: env(safe-area-inset-right, 0px); --safe-l: env(safe-area-inset-left, 0px); }
+  #world { right: calc(var(--panel) + var(--safe-r)); }
+  .pill { font-size: 15px; }
+  #top { position: fixed; left: calc(8px + var(--safe-l)); top: 8px; z-index: 7; display: flex; gap: 6px; align-items: center; }
+  #top .title { background: linear-gradient(#7fdcff, #36b5e8); color: #10324a; font-size: 16px; }
+  .hbtn { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--ink); background: linear-gradient(#fffaf0, #ffe9b8); box-shadow: 0 3px 0 var(--ink); font-size: 20px; }
+  #monbar { position: fixed; right: calc(var(--panel) + var(--safe-r) + 10px); top: 8px; z-index: 7; min-width: 190px; padding: 6px 10px 8px;
+            background: linear-gradient(#fffaf0, #f1e4c8); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 4px 0 var(--ink); }
+  .mon-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 900; font-size: 17px; }
+  .mon-head .lv { font-size: 13px; color: #7a5b2e; }
+  #hp { display: flex; gap: 4px; margin-top: 5px; }
+  #hp i { flex: 1; height: 14px; min-width: 18px; border: 2px solid var(--ink); border-radius: 6px; background: linear-gradient(#ff8fa0, #ff3d5a); box-shadow: inset 0 3px 0 rgba(255,255,255,.45); transition: transform .25s, opacity .25s; }
+  #hp i.gone { background: #e9e2d2; box-shadow: none; transform: scale(.8); }
+  #heroplate { position: fixed; left: calc(8px + var(--safe-l)); bottom: 8px; z-index: 7; display: flex; gap: 8px; align-items: center; padding: 4px 12px;
+               background: rgba(255,250,240,.94); border: 3px solid var(--ink); border-radius: 999px; box-shadow: 0 3px 0 var(--ink); font-size: 16px; font-weight: 900; }
+  #combo i { font-style: normal; } #combo.combo0 { opacity: .45; }
+  #movebanner { position: fixed; left: calc((100vw - var(--panel)) / 2); top: 60px; z-index: 8; opacity: 0; pointer-events: none; white-space: nowrap;
+                background: var(--ink); color: #fff; border: 3px solid #fff; border-radius: 14px; padding: 4px 18px; font-size: 22px; font-weight: 900; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
   #movebanner b { color: #ffd23f; font-size: 30px; letter-spacing: 2px; }
-  #movebanner.big { background: #ff6b00; }
-  #movebanner.big b { color: #fff; }
+  #movebanner.big { background: #ff6b00; } #movebanner.big b { color: #fff; }
+  #panel { position: fixed; top: 0; bottom: 0; right: 0; width: calc(var(--panel) + var(--safe-r)); padding: 8px calc(10px + var(--safe-r)) 8px 10px; z-index: 7;
+           display: flex; flex-direction: column; gap: 6px; background: linear-gradient(#3b2a5c, #241838); border-left: 4px solid var(--ink); box-shadow: inset 4px 0 0 rgba(255,255,255,.08); }
+  #timebar { height: 12px; border: 2px solid #120b20; border-radius: 999px; background: #1a1128; overflow: hidden; flex: none; }
+  #timebar i { display: block; height: 100%; background: linear-gradient(90deg, #3ddc84, #b6f36b); }
+  #card { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px;
+          background: linear-gradient(#fffaf0, #f3e7cd); border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 #120b20, inset 0 0 0 3px #e7b94a; transition: opacity .25s; }
+  #card .frame { flex: 1; min-height: 0; align-self: stretch; position: relative; }
+  #card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #where { flex: none; color: #fff; font-weight: 900; font-size: 14px; text-align: center; letter-spacing: 1px; }
+  #card .ask { font-size: 17px; }
+  .boxes { display: flex; gap: 3px; } .boxes span { width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; font-size: 12px; font-weight: 900; display: grid; place-items: center; }
+  .boxes span.on { background: #ffd23f; transform: translateY(-3px); box-shadow: 0 3px 0 var(--ink); } .boxes span.grad { border-radius: 50%; }
+  #cmds { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex: none; }
+  .cmd { border: 4px solid var(--ink); border-radius: 50%; display: grid; place-items: center; align-content: center; font-weight: 900; color: var(--ink); box-shadow: 0 5px 0 #120b20; }
+  .cmd .ico { font-size: 24px; line-height: 1; } .cmd .lbl { font-size: 12px; line-height: 1.1; }
+  .cmd.small { width: 60px; height: 60px; background: radial-gradient(circle at 35% 30%, #9fe7ff, #36b5e8 70%); }
+  .cmd.big { width: 96px; height: 96px; background: radial-gradient(circle at 35% 30%, #ffb3d4, #ff4f8b 70%);
+             box-shadow: 0 6px 0 #120b20, 0 0 0 6px rgba(255,79,139,.25), 0 0 26px rgba(255,79,139,.6); animation: pulse 1.6s ease-in-out infinite; }
+  .cmd.big .ico { font-size: 32px; } .cmd.big .lbl { font-size: 13px; color: #fff; -webkit-text-stroke: .6px var(--ink); }
+  .cmd:active { transform: translateY(4px); box-shadow: 0 1px 0 #120b20; }
+  .cmd:disabled { filter: grayscale(.7) brightness(.8); animation: none; }
+  @keyframes pulse { 50% { box-shadow: 0 6px 0 #120b20, 0 0 0 10px rgba(255,79,139,.15), 0 0 34px rgba(255,79,139,.8); } }
+  .parent .cmd.small { background: radial-gradient(circle at 35% 30%, #fff0a0, #ffc928 70%); }
+  .parent .cmd.big { background: radial-gradient(circle at 35% 30%, #b8ffd8, #2ccf7f 70%); box-shadow: 0 6px 0 #120b20, 0 0 24px rgba(44,207,127,.6); animation: none; }
+  .judge { flex: none; height: 32px; border: 2px solid #120b20; border-radius: 999px; background: #fffaf0; font-size: 12px; font-weight: 900; padding: 5px 6px; min-height: 30px; }
+  .walking #card { opacity: .35; }
+
   .fx { position: fixed; z-index: 9; pointer-events: none; }
   .fx.slash { width: 52vh; height: 52vh; filter: drop-shadow(0 0 12px #4cc9f0) drop-shadow(0 0 4px #fff); }
   .fx.slash svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -95,11 +120,21 @@
 </head>
 <body>
 <div id="world"><div id="sky"></div><div id="far"></div><div id="ground"></div><canvas id="road"></canvas><div id="objs"></div></div>
-<div id="top"><span class="pill title">⚔️ 冒險複習</span><span class="sp"></span><span class="pill" id="where">🌲 動物森林・第 1 關</span></div>
-<div id="monbar"><span class="pill" id="mname">動物怪獸</span><div id="hp"><i style="width:100%"></i></div></div>
+<div id="top"><button class="hbtn" aria-label="回家">🏠</button><span class="pill title">⚔️ 冒險複習</span><button id="judge" class="judge">🎤 自己練 ⇄ 👨‍👩‍👦 大人陪練</button></div>
+<div id="monbar"><div class="mon-head"><span id="mname">動物怪獸</span><span class="lv" id="mlv">Lv.1</span></div><div id="hp" aria-label="怪獸的血"></div></div>
 <div id="party"><img src="../img/world/food/minion.webp" alt=""><img class="hero" src="../img/hero/hero.webp" alt=""></div>
-<div id="card"><img id="word" src="../img/words/pig.webp" alt=""><b>這是什麼？</b></div>
-<button id="hit">⚔️<br>答對了<br>打一下</button><button id="miss">❌<br>答錯了</button><div id="movebanner"></div><span class="pill" id="coins" data-n="40">🪙 40</span>
+<div id="heroplate"><b>小米</b><span id="combo" class="combo0">🔥 <i>×0</i></span><span id="coins" data-n="40">🪙 40</span></div>
+<div id="movebanner"></div>
+<aside id="panel">
+  <div id="where">🌲 動物森林・第 1 關</div>
+  <div id="timebar" aria-label="今天的時間"><i style="width:62%"></i></div>
+  <div id="card"><div class="frame"><img id="word" src="../img/words/pig.webp" alt=""></div><b class="ask">這是什麼？</b>
+    <div class="boxes" aria-label="在第 2 盒"><span>1</span><span class="on">2</span><span>3</span><span>4</span><span>5</span><span>6</span><span class="grad">🎓</span></div></div>
+  <div id="cmds">
+    <button id="miss" class="cmd small"><span class="ico">🙋</span><span class="lbl">不會</span></button>
+    <button id="hit" class="cmd big"><span class="ico">🎤</span><span class="lbl">說英文<br>攻擊！</span></button>
+  </div>
+</aside>
 <div id="dmg">-1</div>
 <div id="toast" class="pill">打倒了！往前走 →</div>
 <div id="rotate"><div>📱↻<br>請把手機轉橫</div></div>
@@ -165,11 +200,11 @@ function setFoe(i) {
   foe.z = cam + (walk ? WALK : 0) + FIGHT;
   hp = max; foeEl.dataset.max = max; foeEl.className = "obj hop";
   document.getElementById("mname").textContent = name;
-  document.getElementById("hp").firstElementChild.style.width = "100%";
+  setHp(max, max); document.getElementById("mlv").textContent = "Lv." + (look === "boss" ? 9 : look === "minion" ? 1 + i : 3);
   document.getElementById("where").textContent = `🌲 動物森林・第 1 關（${i + 1} / ${FOES.length}）`;
 }
 
-function resize() { const dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight; horizon = H * 0.4; road.width = W * dpr; road.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+function resize() { const dpr = devicePixelRatio || 1; W = document.getElementById("world").clientWidth; H = innerHeight; horizon = H * 0.4; road.width = W * dpr; road.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
 function drawRoad() {
   g.clearRect(0, 0, W, H);
   if (useArt) {
@@ -211,8 +246,9 @@ function drawRoad() {
 function frame() {
   if (walk) {
     const k = Math.min(1, (performance.now() - walk.t0) / walk.ms);
-    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const e = -(Math.cos(Math.PI * k) - 1) / 2;
     cam = walk.from + WALK * e;
+    walkHeroFrame(k);
     bob = Math.abs(Math.sin(k * Math.PI * 10)) * 10 * Math.sin(k * Math.PI);
     if (k >= 1) { walk = null; bob = 0; document.body.classList.remove("walking"); endWalkHero().then(() => { lockButtons(false); if (isBoss()) bossEntrance(); }); }
   }
@@ -318,7 +354,7 @@ async function hit() {
   b.style.filter = "brightness(2.8) saturate(.2)";
   sparks(cx, cy, big ? 16 : 10, big);
   hp--;
-  document.getElementById("hp").firstElementChild.style.width = (hp / +foeEl.dataset.max) * 100 + "%";
+  setHp(hp, +foeEl.dataset.max); setCombo();
   const dmg = fx("dmgfx" + (big ? " big" : ""), cx + mr.width * 0.3, mr.top, big ? "-1<small>連擊 ×" + combo + "！</small>" : "-1");
   dmg.animate([{ transform: "translate(-50%,0) scale(.4)", opacity: 0 }, { transform: "translate(-50%,-30px) scale(1.3)", opacity: 1, offset: 0.2 },
     { transform: "translate(-50%,-80px) scale(1)", opacity: 0 }], { duration: 950, easing: "ease-out" }).finished.then(() => dmg.remove());
@@ -356,7 +392,7 @@ async function hit() {
   document.getElementById("card").style.opacity = "";
   if (!last) { frame_("idle"); foeEl.className = "obj hop"; nextWord(); busy = false; lockButtons(false); return; }
   // 6. victory: cheer, then walk on to the next monster
-  combo = 0;
+  combo = 0; setCombo();
   frame_("cheer");
   setTimeout(() => play("levelup", 0.6), 300);
   h.animate([{ transform: "none" }, { transform: "translateY(-12%)" }, { transform: "none" }, { transform: "translateY(-8%)" }, { transform: "none" }], { duration: 900, easing: "ease-out" });
@@ -387,7 +423,7 @@ function coinsFly(x, y) {
 // a wrong answer: the monster charges, the hero's shield blocks it
 async function miss() {
   if (walk || hp <= 0 || busy) return;
-  busy = true; lockButtons(true); hideToast(); combo = 0;
+  busy = true; lockButtons(true); hideToast(); combo = 0; setCombo();
   const h = heroEl(), hr = h.getBoundingClientRect(), b = foeBody();
   foeEl.className = "obj";
   // the monster hops forward a little and wiggles (teasing, not hurting); a small shield pops up; then the word is heard again
@@ -404,25 +440,49 @@ async function miss() {
 function hideToast() { const t = document.getElementById("toast"); t.style.transition = "none"; t.style.opacity = 0; void t.offsetWidth; t.style.transition = ""; }
 const SLASH_SVG = '<svg viewBox="0 0 200 200"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#7fe0ff"/></linearGradient></defs><path d="M20 150 Q 70 20 185 30 Q 95 55 20 150 Z" fill="url(#sg)"/></svg>';
 // walking on: the hero turns its back to us and walks into the picture along the left of the road, step by step
-let stepTimer = 0, walkSpot = "";
+let stepTimer = 0, walkHero = null;
 function startWalkHero() {
   if (!useArt || !FRAMES.walk1) return;
-  const h = heroEl(), hr = h.getBoundingClientRect();
-  walkSpot = "translate(" + (innerWidth * 0.36 - (hr.left + hr.width / 2)) + "px, 0) scale(.82)";
-  h.animate([{ transform: "none" }, { transform: walkSpot }], { duration: 260, easing: "ease-out", fill: "forwards" });
-  let n = 0; frame_("walk1");
-  stepTimer = setInterval(() => { n++; frame_(n % 2 ? "walk2" : "walk1"); play(n % 2 ? "step2" : "step1", 0.35); }, 190);
+  const h = heroEl(), hr = h.getBoundingClientRect(), wr = document.getElementById("world").getBoundingClientRect();
+  walkHero = { dx: wr.left + wr.width * 0.42 - (hr.left + hr.width / 2), t0: performance.now() };
+  h.style.animation = "none";
+  frame_("walk1");
+  let n = 0;
+  stepTimer = setInterval(() => { n++; play(n % 2 ? "step2" : "step1", 0.3); }, 260);
+}
+function walkHeroFrame(k) {
+  if (!walkHero) return;
+  const e = Math.min(1, (performance.now() - walkHero.t0) / 280), ph = k * Math.PI * 10;
+  const bobY = -Math.abs(Math.sin(ph)) * 7 * e, sway = Math.sin(ph) * 2.2 * e;
+  heroEl().style.transform = "translate(" + walkHero.dx * e + "px, " + bobY + "px) scale(" + (1 - 0.16 * e) + ") rotate(" + sway + "deg)";
 }
 async function endWalkHero() {
   clearInterval(stepTimer);
-  if (!useArt || !walkSpot) return;
-  const h = heroEl();
+  if (!walkHero) return;
+  const h = heroEl(), from = h.style.transform;
+  walkHero = null;
   frame_("leap");
-  await h.animate([{ transform: walkSpot }, { transform: "translate(" + 0 + "px, -10%) scale(.9) rotate(-6deg)", offset: 0.5 }, { transform: "none" }], { duration: 320, easing: "ease-out" }).finished;
-  h.getAnimations().forEach((a) => a.cancel());
-  h.style.animation = ""; walkSpot = ""; frame_("idle");
+  h.style.transform = "";
+  await h.animate([{ transform: from }, { transform: "translate(0, -10%) scale(.92) rotate(-6deg)", offset: 0.5 }, { transform: "none" }], { duration: 340, easing: "ease-out" }).finished;
+  h.style.animation = ""; frame_("idle");
 }
 for (const id of ["hit", "miss"]) document.getElementById(id).addEventListener("pointerdown", () => play("tap", 0.5));
+function setHp(cur, max) {
+  const el = document.getElementById("hp");
+  if (el.children.length !== max) el.innerHTML = "<i></i>".repeat(max);
+  [...el.children].forEach((pip, i) => pip.classList.toggle("gone", i >= cur));
+}
+function setCombo() {
+  const c = document.getElementById("combo"); c.className = "combo" + Math.min(combo, 1); c.querySelector("i").textContent = "×" + combo;
+  if (combo > 1) c.animate([{ transform: "scale(1)" }, { transform: "scale(1.35)" }, { transform: "scale(1)" }], { duration: 300 });
+}
+document.getElementById("judge").onclick = () => {
+  const parent = document.body.classList.toggle("parent");
+  document.querySelector("#hit .ico").textContent = parent ? "✅" : "🎤";
+  document.querySelector("#hit .lbl").innerHTML = parent ? "唸對了" : "說英文<br>攻擊！";
+  document.querySelector("#miss .ico").textContent = parent ? "❌" : "🙋";
+  document.querySelector("#miss .lbl").textContent = parent ? "還不對" : "不會";
+};
 function lockButtons(on) { document.getElementById("hit").disabled = on; document.getElementById("miss").disabled = on; }
 document.getElementById("hit").onclick = hit;
 document.getElementById("miss").onclick = miss;
