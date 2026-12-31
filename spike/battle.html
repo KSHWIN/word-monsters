@@ -52,6 +52,36 @@
   #toast { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 8; font-size: 30px; opacity: 0; transition: opacity .3s; }
   #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #fffaf0; place-items: center; text-align: center; font-size: 26px; font-weight: 900; padding: 30px; }
   @media (orientation: portrait) { #rotate { display: grid; } }
+  #miss { position: fixed; right: 132px; bottom: 14px; z-index: 7; width: 78px; height: 78px; border-radius: 50%; border: 4px solid #2b2140;
+          box-shadow: 0 5px 0 #2b2140; background: #ffd23f; font-size: 15px; font-weight: 900; line-height: 1.2; }
+  #miss:disabled { opacity: .45; }
+  #coins { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 7; }
+  #movebanner { position: fixed; left: 50%; top: 56px; z-index: 8; opacity: 0; pointer-events: none; white-space: nowrap;
+                background: #2b2140; color: #fff; border: 3px solid #fff; border-radius: 14px; padding: 4px 18px; font-size: 22px; font-weight: 900; box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+  #movebanner b { color: #ffd23f; font-size: 30px; letter-spacing: 2px; }
+  #movebanner.big { background: #ff6b00; }
+  #movebanner.big b { color: #fff; }
+  .fx { position: fixed; z-index: 9; pointer-events: none; }
+  .fx.slash { width: 52vh; height: 52vh; filter: drop-shadow(0 0 12px #4cc9f0) drop-shadow(0 0 4px #fff); }
+  .fx.slash svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .fx.slash span { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) rotate(-28deg); font-size: 6vh; font-weight: 900; color: #fff;
+                   -webkit-text-stroke: 2px #1a6bd6; letter-spacing: 6px; text-shadow: 0 0 12px #4cc9f0; }
+  .fx.slash.big { width: 70vh; height: 70vh; filter: drop-shadow(0 0 16px #ffb703) drop-shadow(0 0 6px #fff); }
+  .fx.slash.big span { font-size: 8vh; -webkit-text-stroke-color: #ff6b00; text-shadow: 0 0 14px #ffb703; }
+  .fx.burstfx { width: 34vh; height: 34vh; border-radius: 50%; background: radial-gradient(#fff 0 18%, rgba(255,255,255,.85) 30%, rgba(160,230,255,.5) 50%, transparent 70%); }
+  .fx.burstfx.big { width: 48vh; height: 48vh; background: radial-gradient(#fff 0 18%, rgba(255,240,180,.9) 32%, rgba(255,170,0,.5) 52%, transparent 72%); }
+  .fx.spark { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(#fff, #ffe066 55%, #ff9f1c); box-shadow: 0 0 8px #ffd23f; }
+  .fx.dmgfx { font-size: 72px; font-weight: 900; color: #ff3d5a; -webkit-text-stroke: 3px #fff; text-align: center; white-space: nowrap; }
+  .fx.dmgfx.big { font-size: 92px; color: #ff8c00; }
+  .fx.dmgfx small { display: block; font-size: 22px; -webkit-text-stroke: 1.5px #fff; color: #ff3d5a; }
+  .fx.star, .fx.coin { font-size: 34px; }
+  .fx.kofx { font-size: 84px; font-weight: 900; color: #ffd23f; -webkit-text-stroke: 4px #2b2140; text-shadow: 0 6px 0 #2b2140, 0 0 30px rgba(255,210,63,.8); white-space: nowrap; z-index: 10; }
+  .fx.shieldfx { font-size: 80px; filter: drop-shadow(0 0 10px #8ecbff); }
+  #party .hero { animation: breathe 1.8s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+  @keyframes breathe { to { scale: 1 1.025; } }
+  #foe.hop .body { animation: idlebob 1.2s ease-in-out infinite alternate; }
+  @keyframes idlebob { to { transform: translateY(-3%) scale(1.02, .98); } }
+
   .art-d #ground { background: linear-gradient(#3d6b2c, #2c5520); }
   .art-d #far { left: 0; right: 0; height: 52%; background-position: center 64%; background-size: cover; }
   .art-d #far::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(transparent, #3d6b2c); }
@@ -67,7 +97,7 @@
 <div id="monbar"><span class="pill" id="mname">動物怪獸</span><div id="hp"><i style="width:100%"></i></div></div>
 <div id="party"><img src="../img/world/food/minion.webp" alt=""><img class="hero" src="../img/hero/hero.webp" alt=""></div>
 <div id="card"><img id="word" src="../img/words/pig.webp" alt=""><b>這是什麼？</b></div>
-<button id="hit">⚔️<br>答對了<br>打一下</button>
+<button id="hit">⚔️<br>答對了<br>打一下</button><button id="miss">❌<br>答錯了</button><div id="movebanner"></div><span class="pill" id="coins" data-n="40">🪙 40</span>
 <div id="dmg">-1</div>
 <div id="toast" class="pill">打倒了！往前走 →</div>
 <div id="rotate"><div>📱↻<br>請把手機轉橫</div></div>
@@ -142,7 +172,7 @@ function frame() {
     const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
     cam = walk.from + WALK * e;
     bob = Math.abs(Math.sin(k * Math.PI * 10)) * 10 * Math.sin(k * Math.PI);
-    if (k >= 1) { walk = null; bob = 0; document.body.classList.remove("walking"); document.getElementById("hit").disabled = false; nextWord(); }
+    if (k >= 1) { walk = null; bob = 0; document.body.classList.remove("walking"); lockButtons(false); }
   }
   drawRoad();
   for (const t of things) {
@@ -159,37 +189,163 @@ function frame() {
 }
 let wi = 0;
 function nextWord() { wi = (wi + 1) % WORDS.length; document.getElementById("word").src = `../img/words/${WORDS[wi]}.webp`; }
-function hit() {
-  if (walk || hp <= 0) return;
-  const hero = document.querySelector("#party .hero");
-  hero.classList.remove("lunge"); void hero.offsetWidth; hero.classList.add("lunge"); pose("attack"); setTimeout(() => pose("idle"), 450);
-  setTimeout(() => {
-    hp--;
-    foeEl.className = "obj hit";
-    const r = foeEl.getBoundingClientRect(), dmg = document.getElementById("dmg");
-    dmg.style.left = r.left + r.width / 2 - 20 + "px"; dmg.style.top = r.top + "px";
-    dmg.classList.remove("show"); void dmg.offsetWidth; dmg.classList.add("show");
-    document.getElementById("hp").firstElementChild.style.width = (hp / +foeEl.dataset.max) * 100 + "%";
-    if (hp > 0) { setTimeout(() => { foeEl.className = "obj hop"; nextWord(); }, 400); return; }
-    setTimeout(() => {
-      foeEl.className = "obj poof";
-      const toast = document.getElementById("toast");
-      const last = foeIdx === FOES.length - 1;
-      pose("cheer"); setTimeout(() => pose("idle"), 1300);
-      toast.textContent = last ? "🎉 打倒大魔王！再走一次 →" : "打倒了！往前走 →"; toast.style.opacity = 1;
-      setTimeout(() => {
-        toast.style.opacity = 0;
-        foeIdx = (foeIdx + 1) % FOES.length;
-        walk = { from: cam, t0: performance.now(), ms: 2600 };
-        document.body.classList.add("walking");
-        setFoe(foeIdx);                            // already standing far down the road: it grows as we walk in
-      }, 900);
-    }, 400);
-  }, 170);
-  document.getElementById("hit").disabled = true;
-  setTimeout(() => { if (!walk && hp > 0) document.getElementById("hit").disabled = false; }, 650);
+// ---------- combat: say the word = the move. The hero crouches, leaps along the road, slashes with the word,
+// both freeze for a beat (hit-stop), the monster flashes and is knocked back; the last hit sends it flying.
+// A wrong answer: the monster charges and the shield blocks (kids never lose). ----------
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const heroEl = () => document.querySelector("#party .hero");
+const foeBody = () => foeEl.querySelector(".body");
+const KIDNAME = "小米";
+let combo = 0, busy = false;
+function fx(cls, x, y, html = "") {
+  const d = document.createElement("div"); d.className = "fx " + cls; d.style.left = x + "px"; d.style.top = y + "px"; d.innerHTML = html;
+  document.body.appendChild(d); return d;
 }
+function shake(px) {
+  document.getElementById("world").animate([{ transform: "translate(0,0)" }, { transform: "translate(" + px + "px," + (-px / 2) + "px)" },
+    { transform: "translate(" + (-px) + "px," + (px / 3) + "px)" }, { transform: "translate(" + (px / 2) + "px,0)" }, { transform: "translate(0,0)" }], { duration: 260 });
+}
+function sparks(x, y, n, big) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.random() * 0.4, r = (big ? 130 : 85) * (0.6 + Math.random() * 0.6);
+    const d = fx("spark", x, y);
+    d.animate([{ transform: "translate(-50%,-50%) scale(1)", opacity: 1 },
+      { transform: "translate(calc(-50% + " + Math.cos(a) * r + "px), calc(-50% + " + Math.sin(a) * r + "px)) scale(.2)", opacity: 0 }],
+      { duration: 420 + Math.random() * 200, easing: "cubic-bezier(.2,.7,.4,1)" }).finished.then(() => d.remove());
+  }
+}
+// the move's name is the English word the kid just said: 「小米的 PIG 斬！」
+function banner(word, big) {
+  const b = document.getElementById("movebanner");
+  b.innerHTML = KIDNAME + "的 <b>" + word.toUpperCase() + "</b> " + (big ? "大斬擊！" : "斬！");
+  b.className = big ? "big" : "";
+  b.animate([{ transform: "translate(-50%, -20px) scale(.7)", opacity: 0 }, { transform: "translate(-50%, 0) scale(1.08)", opacity: 1, offset: 0.15 },
+    { transform: "translate(-50%, 0) scale(1)", opacity: 1, offset: 0.8 }, { transform: "translate(-50%, -10px) scale(1)", opacity: 0 }], { duration: 1300, easing: "ease-out" });
+}
+// action frames: crouch → leap → slash → land when the pictures exist, else the attack picture
+const FRAMES = {};
+function frame_(name) { if (!useArt) return; const f = FRAMES[name]; heroEl().src = f ? f : (name === "idle" || name === "cheer" ? "art-d/hero_" + name + ".webp" : "art-d/hero_attack.webp"); }
+if (useArt) for (const n of ["crouch", "leap", "slash", "land"]) { const im = new Image(); im.onload = () => (FRAMES[n] = im.src); im.src = "art-d/hero_" + n + ".webp"; }
+async function hit() {
+  if (walk || hp <= 0 || busy) return;
+  busy = true; lockButtons(true); hideToast();
+  combo++;
+  const big = combo >= 3, last = hp === 1, word = WORDS[wi];
+  const h = heroEl(), hr = h.getBoundingClientRect(), b = foeBody(), mr = b.getBoundingClientRect();
+  foeEl.className = "obj";
+  h.style.animation = "none";
+  // land at the monster's left, feet level with its feet (the hero scales from its feet), so the cut and the knockback stay in view
+  const dx = (mr.left + mr.width * 0.12 - hr.width * 0.8 * 0.38) - (hr.left + hr.width / 2), dy = (mr.bottom + mr.height * 0.04) - hr.bottom;
+  banner(word, big);
+  // 1. wind-up: crouch
+  frame_("crouch");
+  await h.animate([{ transform: "none" }, { transform: "translate(-4%, 6%) scale(1.08, .86)" }], { duration: 160, easing: "ease-out", fill: "forwards" }).finished;
+  // 2. leap along the road towards the monster (deeper into the picture, so the hero gets smaller)
+  frame_("leap");
+  const apex = "translate(" + dx * 0.55 + "px, " + (dy * 0.5 - hr.height * 0.45) + "px) scale(.86) rotate(-10deg)";
+  const strike = "translate(" + dx + "px, " + dy + "px) scale(.8) rotate(8deg)";
+  await h.animate([{ transform: "translate(-4%, 6%) scale(1.08, .86)" }, { transform: apex }], { duration: 190, easing: "cubic-bezier(.2,.8,.4,1)", fill: "forwards" }).finished;
+  frame_("slash");
+  await h.animate([{ transform: apex }, { transform: strike }], { duration: 120, easing: "cubic-bezier(.6,0,.9,.6)", fill: "forwards" }).finished;
+  // 3. the slash (the word written along it) and the hit-stop: both freeze, the monster flashes white
+  const cx = mr.left + mr.width / 2, cy = mr.top + mr.height * 0.45;
+  const sl = fx("slash" + (big ? " big" : ""), cx, cy, SLASH_SVG + "<span>" + word.toUpperCase() + "</span>");
+  const burst = fx("burstfx" + (big ? " big" : ""), cx, cy);
+  burst.animate([{ transform: "translate(-50%,-50%) scale(.2)", opacity: 1 }, { transform: "translate(-50%,-50%) scale(1.4)", opacity: 0 }], { duration: 320, easing: "ease-out" }).finished.then(() => burst.remove());
+  document.getElementById("world").animate([{ transform: "scale(1)" }, { transform: "scale(1.04)", offset: 0.25 }, { transform: "scale(1)" }], { duration: 300, easing: "ease-out" });
+  sl.animate([{ transform: "translate(-50%,-50%) rotate(-40deg) scale(.4)", opacity: 0 }, { transform: "translate(-50%,-50%) rotate(-22deg) scale(1)", opacity: 1, offset: 0.3 },
+    { transform: "translate(-50%,-50%) rotate(-12deg) scale(1.15)", opacity: 0 }], { duration: 380, easing: "ease-out" }).finished.then(() => sl.remove());
+  b.style.filter = "brightness(2.8) saturate(.2)";
+  sparks(cx, cy, big ? 16 : 10, big);
+  hp--;
+  document.getElementById("hp").firstElementChild.style.width = (hp / +foeEl.dataset.max) * 100 + "%";
+  const dmg = fx("dmgfx" + (big ? " big" : ""), cx + mr.width * 0.3, mr.top, big ? "-2<small>會心一擊！</small>" : "-1");
+  dmg.animate([{ transform: "translate(-50%,0) scale(.4)", opacity: 0 }, { transform: "translate(-50%,-30px) scale(1.3)", opacity: 1, offset: 0.2 },
+    { transform: "translate(-50%,-80px) scale(1)", opacity: 0 }], { duration: 950, easing: "ease-out" }).finished.then(() => dmg.remove());
+  if (big || last) shake(big ? 11 : 7);
+  await sleep(big ? 130 : 100);
+  b.style.filter = "";
+  // 4. knockback; on the last hit the monster spins away down the road and bursts into stars
+  if (last) {
+    // knocked up into the air spinning, then it drops far down the road and bursts into stars
+    b.animate([{ transform: "none" }, { transform: "translate(22%, -70%) rotate(200deg) scale(.95)", offset: 0.35, easing: "ease-out" },
+      { transform: "translate(40%, -55%) rotate(380deg) scale(.6)", offset: 0.7, easing: "ease-in" }, { transform: "translate(50%, -10%) rotate(520deg) scale(.25)", opacity: 0 }],
+      { duration: 1050, fill: "forwards" });
+    const ko = fx("kofx", innerWidth * 0.42, innerHeight * 0.42, "打倒了！");
+    ko.animate([{ transform: "translate(-50%,-50%) scale(2.2) rotate(-8deg)", opacity: 0 }, { transform: "translate(-50%,-50%) scale(.95) rotate(-4deg)", opacity: 1, offset: 0.18 },
+      { transform: "translate(-50%,-50%) scale(1) rotate(-4deg)", opacity: 1, offset: 0.8 }, { transform: "translate(-50%,-60%) scale(1) rotate(-4deg)", opacity: 0 }], { duration: 1500, easing: "ease-out" }).finished.then(() => ko.remove());
+    setTimeout(() => {
+      sparks(cx + mr.width * 0.4, cy - mr.height * 0.9, 18, true);
+      for (let i = 0; i < 5; i++) {
+        const s = fx("star", cx + mr.width * 0.4, cy - mr.height * 0.9, "⭐");
+        s.animate([{ transform: "translate(-50%,-50%) scale(.3)", opacity: 1 }, { transform: "translate(calc(-50% + " + (i - 2) * 60 + "px), calc(-50% - " + (60 + (i % 2) * 40) + "px)) scale(1.2)", opacity: 0 }], { duration: 800 }).finished.then(() => s.remove());
+      }
+    }, 900);
+    coinsFly(cx, cy);
+  } else {
+    b.animate([{ transform: "none" }, { transform: "translate(20%, -6%) rotate(12deg) scale(.9)", offset: 0.3 }, { transform: "none" }], { duration: 440, easing: "ease-out" });
+  }
+  // 5. land, then flip back to the start
+  frame_("land");
+  await sleep(110);
+  frame_("leap");
+  await h.animate([{ transform: strike }, { transform: "translate(" + dx * 0.45 + "px, " + (dy * 0.3 - hr.height * 0.35) + "px) scale(.9) rotate(-12deg)", offset: 0.5 },
+    { transform: "translate(0, 0) scale(1.04, .92)", offset: 0.88 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.4,0,.3,1)" }).finished;
+  h.getAnimations().forEach((a) => a.cancel());
+  h.style.animation = "";
+  if (!last) { frame_("idle"); foeEl.className = "obj hop"; nextWord(); busy = false; lockButtons(false); return; }
+  // 6. victory: cheer, then walk on to the next monster
+  combo = 0;
+  frame_("cheer");
+  h.animate([{ transform: "none" }, { transform: "translateY(-12%)" }, { transform: "none" }, { transform: "translateY(-8%)" }, { transform: "none" }], { duration: 900, easing: "ease-out" });
+  const toast = document.getElementById("toast");
+  if (foeIdx === FOES.length - 1) { toast.textContent = "🎉 打倒大魔王！再走一次 →"; toast.style.opacity = 1; }
+  await sleep(1200);
+  toast.style.opacity = 0; frame_("idle");
+  foeIdx = (foeIdx + 1) % FOES.length;
+  b.getAnimations().forEach((a) => a.cancel());
+  walk = { from: cam, t0: performance.now(), ms: 2600 };
+  document.body.classList.add("walking");
+  setFoe(foeIdx);
+  nextWord();
+  busy = false;
+}
+function coinsFly(x, y) {
+  const to = document.getElementById("coins").getBoundingClientRect();
+  for (let i = 0; i < 5; i++) {
+    const c = fx("coin", x, y, "🪙");
+    c.animate([{ transform: "translate(-50%,-50%) scale(.6)", opacity: 1 }, { transform: "translate(calc(-50% + " + (i - 2) * 30 + "px), calc(-50% - 60px)) scale(1.1)", offset: 0.35 },
+      { transform: "translate(calc(-50% + " + (to.left + 20 - x) + "px), calc(-50% + " + (to.top + 14 - y) + "px)) scale(.5)", opacity: 0.2 }], { duration: 900, delay: i * 70, easing: "ease-in" }).finished.then(() => c.remove());
+  }
+  setTimeout(() => { const el = document.getElementById("coins"); el.textContent = "🪙 " + (+el.dataset.n + 10); el.dataset.n = +el.dataset.n + 10;
+    el.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], { duration: 300 }); }, 900);
+}
+// a wrong answer: the monster charges, the hero's shield blocks it
+async function miss() {
+  if (walk || hp <= 0 || busy) return;
+  busy = true; lockButtons(true); hideToast(); combo = 0;
+  const h = heroEl(), hr = h.getBoundingClientRect(), b = foeBody(), mr = b.getBoundingClientRect();
+  foeEl.className = "obj";
+  const dx = hr.left + hr.width * 0.9 - (mr.left + mr.width * 0.3), dy = hr.top + hr.height * 0.5 - (mr.top + mr.height * 0.6);
+  await b.animate([{ transform: "none" }, { transform: "translate(6%, 3%) scale(.95)", offset: 0.3 }, { transform: "translate(" + dx * 0.55 + "px, " + dy * 0.55 + "px) scale(1.35)" }],
+    { duration: 330, easing: "cubic-bezier(.5,0,.8,.6)", fill: "forwards" }).finished;
+  const sh = fx("shieldfx", hr.left + hr.width * 0.85, hr.top + hr.height * 0.45, "🛡️");
+  sh.animate([{ transform: "translate(-50%,-50%) scale(.3)", opacity: 0 }, { transform: "translate(-50%,-50%) scale(1.2)", opacity: 1, offset: 0.3 }, { transform: "translate(-50%,-50%) scale(1)", opacity: 0 }], { duration: 700 }).finished.then(() => sh.remove());
+  sparks(hr.left + hr.width * 0.85, hr.top + hr.height * 0.45, 8, false);
+  h.animate([{ transform: "none" }, { transform: "translateX(-8%) rotate(-6deg)" }, { transform: "none" }], { duration: 300 });
+  shake(5);
+  await sleep(90);
+  await b.animate([{ transform: "translate(" + dx * 0.55 + "px, " + dy * 0.55 + "px) scale(1.35)" }, { transform: "none" }], { duration: 380, easing: "ease-out" }).finished;
+  b.getAnimations().forEach((a) => a.cancel());
+  const toast = document.getElementById("toast"); toast.textContent = "🛡️ 擋住了！聽提示再說一次"; toast.style.opacity = 1;
+  setTimeout(() => (toast.style.opacity = 0), 1100);
+  foeEl.className = "obj hop"; busy = false; lockButtons(false);
+}
+function hideToast() { const t = document.getElementById("toast"); t.style.transition = "none"; t.style.opacity = 0; void t.offsetWidth; t.style.transition = ""; }
+const SLASH_SVG = '<svg viewBox="0 0 200 200"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#7fe0ff"/></linearGradient></defs><path d="M20 150 Q 70 20 185 30 Q 95 55 20 150 Z" fill="url(#sg)"/></svg>';
+function lockButtons(on) { document.getElementById("hit").disabled = on; document.getElementById("miss").disabled = on; }
 document.getElementById("hit").onclick = hit;
+document.getElementById("miss").onclick = miss;
 addEventListener("resize", resize); resize(); setFoe(0); frame();
 </script>
 </body>
