@@ -109,9 +109,9 @@
   #foe.hop .body { animation: idlebob 1.2s ease-in-out infinite alternate; }
   @keyframes idlebob { to { transform: translateY(-3%) scale(1.02, .98); } }
 
-  .art-d #ground { background: linear-gradient(#3d6b2c, #2c5520); }
+  .art-d #ground { background: var(--ground, #3d6b2c); }
   .art-d #far { left: 0; right: 0; height: 52%; background-position: center 64%; background-size: cover; }
-  .art-d #far::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(transparent, #3d6b2c); }
+  .art-d #far::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(transparent, var(--ground, #3d6b2c)); }
   .art-d #party { left: 5%; }
   .art-d #party .hero { height: 46vh; filter: drop-shadow(0 6px 6px rgba(0,0,0,.35)); }
   .art-d #foe .body { filter: drop-shadow(0 8px 6px rgba(0,0,0,.3)); }
@@ -142,12 +142,27 @@
 // Throwaway prototype: the battle scene as a real road into the screen. Beat a monster → the party walks on,
 // the roadside streams past, and the next monster (already standing far down the road) grows as you come near.
 const useArt = new URLSearchParams(location.search).get("art") === "d";
-const FOES = useArt ? [["minion", "浣熊怪", 2], ["minion", "浣熊怪", 3], ["boss", "👑 獅子王", 5]]
+const REGION = new URLSearchParams(location.search).get("region");
+const RK = {
+  food: ["🍰 美食市集", "果凍怪", "#c9a77a", "#e8d2a8", "#d4b58a", "rgba(255,236,200,"],
+  colors: ["🌈 彩虹谷", "灰灰幽靈", "#7fc96b", "#f0d8f5", "#d6b7e6", "rgba(255,230,250,"],
+  numbers: ["⏰ 數字鐘塔", "齒輪機器兵", "#a89a86", "#d8c7a8", "#8c7a5e", "rgba(240,225,200,"],
+  body: ["⛰️ 巨人山谷", "瞌睡巨人", "#6ea34a", "#b98556", "#8f6640", "rgba(220,235,210,"],
+  family: ["🏘️ 友善小鎮", "面具怪", "#79b65a", "#cfc2ad", "#9c8f7a", "rgba(240,235,220,"],
+  school: ["🏫 魔法學院", "文具精靈", "#5f8f4a", "#b9a7d6", "#8e7ab3", "rgba(225,215,250,"],
+  toys: ["🧸 玩具工廠", "玩具兵", "#d9c38f", "#e07b5f", "#b85a40", "rgba(255,235,200,"],
+  clothes: ["👑 換裝城堡", "衣架怪", "#8f2333", "#e8c36a", "#b8913a", "rgba(255,220,200,"],
+  home: ["🏠 迷宮大宅", "傢俱怪", "#8b5e3c", "#c49a6c", "#9c7550", "rgba(240,220,190,"],
+  transport: ["🚂 機械港口", "機器車", "#8a96a3", "#5b6470", "#3e454e", "rgba(220,230,240,"],
+  nature: ["⭐ 星空山頂", "小雲龍", "#3a4a7a", "#8fa3c9", "#6a7ea6", "rgba(180,200,255,"],
+}[REGION] || null;
+const FOES = RK ? [["minion", RK[1], 2], ["minion", RK[1], 3], ["minion", RK[1], 4]] : useArt ? [["minion", "浣熊怪", 2], ["minion", "浣熊怪", 3], ["boss", "👑 獅子王", 5]]
   : [["minion", "動物怪獸", 2], ["elite", "動物怪獸", 3], ["champion", "動物怪獸", 3], ["boss", "👑 森林大魔王", 5]];
 const WORDS = ["pig", "cat", "dog", "cow", "duck", "horse", "sheep", "bird", "fish", "rabbit"];
 const ROAD = 300, F = 520, EYE = 260, FIGHT = 900, WALK = 2400;
 const objs = document.getElementById("objs"), road = document.getElementById("road"), g = road.getContext("2d");
-document.getElementById("far").style.backgroundImage = useArt ? 'url("art-d/backdrop.webp")' : 'url("../img/world/animals/far.webp")';
+document.getElementById("far").style.backgroundImage = RK ? `url("art-d/regions/${REGION}/backdrop.webp")` : useArt ? 'url("art-d/backdrop.webp")' : 'url("../img/world/animals/far.webp")';
+if (RK) document.documentElement.style.setProperty("--ground", RK[2]);
 if (useArt) {
   document.body.classList.add("art-d");
   document.querySelector("#party").innerHTML = '<img class="hero" src="art-d/hero_idle.webp" alt="">';
@@ -165,7 +180,8 @@ const things = [];
 function add(el, x, z, w) { el.classList.add("obj"); el.style.width = w + "px"; objs.appendChild(el); const t = { d: el, x, z, w }; things.push(t); return t; }
 
 // roadside props: the style D pictures when they exist, emoji until then
-const PROPS = [["prop_tree", "🌳", 330], ["prop_pine", "🌲", 330], ["prop_bush", "🌿", 170], ["prop_mushroom", "🍄", 120], ["prop_rock", "🪨", 140], ["prop_flowers", "🌼", 110]];
+const PROPS = RK ? [["regions/" + REGION + "/prop0", "", 280], ["regions/" + REGION + "/prop1", "", 230], ["regions/" + REGION + "/prop0", "", 220], ["regions/" + REGION + "/prop1", "", 260], ["regions/" + REGION + "/prop0", "", 300], ["regions/" + REGION + "/prop1", "", 200]]
+  : [["prop_tree", "🌳", 330], ["prop_pine", "🌲", 330], ["prop_bush", "🌿", 170], ["prop_mushroom", "🍄", 120], ["prop_rock", "🪨", 140], ["prop_flowers", "🌼", 110]];
 function prop(k, side, z) {
   const [name, emo, w] = PROPS[(k * 5 + (side > 0 ? 2 : 0)) % PROPS.length];
   const d = document.createElement("div"); d.className = "prop";
@@ -195,13 +211,13 @@ function bossEntrance() {
 }
 function setFoe(i) {
   const [look, name, max] = FOES[i];
-  foeEl.querySelector("img").src = useArt ? `art-d/${look}.webp` : `../img/world/animals/${look}.webp`;
+  foeEl.querySelector("img").src = RK ? `art-d/regions/${REGION}/minion.webp` : useArt ? `art-d/${look}.webp` : `../img/world/animals/${look}.webp`;
   foe.w = look === "boss" ? 340 : 280; foeEl.style.width = foe.w + "px";
   foe.z = cam + (walk ? WALK : 0) + FIGHT;
   hp = max; foeEl.dataset.max = max; foeEl.className = "obj hop";
   document.getElementById("mname").textContent = name;
   setHp(max, max); document.getElementById("mlv").textContent = "Lv." + (look === "boss" ? 9 : look === "minion" ? 1 + i : 3);
-  document.getElementById("where").textContent = `🌲 動物森林・第 1 關（${i + 1} / ${FOES.length}）`;
+  document.getElementById("where").textContent = `${RK ? RK[0] : "🌲 動物森林"}・第 1 關（${i + 1} / ${FOES.length}）`;
 }
 
 function resize() { const dpr = devicePixelRatio || 1; W = document.getElementById("world").clientWidth; H = innerHeight; horizon = H * 0.4; road.width = W * dpr; road.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
@@ -218,7 +234,7 @@ function drawRoad() {
   }
   const far = project(0, 0, cam + 60000), nl = project(-ROAD, 0, cam + 30), nr = project(ROAD, 0, cam + 30);
   g.beginPath(); g.moveTo(nl.x, nl.y); g.lineTo(far.x - 1, far.y); g.lineTo(far.x + 1, far.y); g.lineTo(nr.x, nr.y); g.closePath();
-  if (useArt) { const gr = g.createLinearGradient(0, horizon, 0, H); gr.addColorStop(0, "#8f6640"); gr.addColorStop(1, "#c99a66"); g.fillStyle = gr; } else g.fillStyle = "#e6cf98"; g.fill(); if (!useArt) { g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke(); }
+  if (useArt) { const gr = g.createLinearGradient(0, horizon, 0, H); gr.addColorStop(0, RK ? RK[4] : "#8f6640"); gr.addColorStop(1, RK ? RK[3] : "#c99a66"); g.fillStyle = gr; } else g.fillStyle = "#e6cf98"; g.fill(); if (!useArt) { g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke(); }
   if (useArt) {
     // road edges: light and dark blocks alternating, like a path lined with stones
     const E = 160;
@@ -233,7 +249,7 @@ function drawRoad() {
     }
     // haze where the ground meets the painted forest, so the seam disappears
     const hz = g.createLinearGradient(0, horizon - 30, 0, horizon + 70);
-    hz.addColorStop(0, "rgba(190, 225, 200, 0)"); hz.addColorStop(0.45, "rgba(190, 225, 200, .55)"); hz.addColorStop(1, "rgba(190, 225, 200, 0)");
+    const hc = RK ? RK[5] : "rgba(190,225,200,"; hz.addColorStop(0, hc + "0)"); hz.addColorStop(0.45, hc + ".55)"); hz.addColorStop(1, hc + "0)");
     g.fillStyle = hz; g.fillRect(0, horizon - 30, W, 100);
   }
   g.strokeStyle = useArt ? "rgba(232, 196, 150, .8)" : "#fffaf0";
