@@ -136,10 +136,16 @@ function prop(k, side, z) {
   const d = document.createElement("div"); d.className = "prop";
   if (useArt) d.innerHTML = `<img src="art-d/${name}.webp" alt="">`;
   else { d.classList.add("emoji"); d.style.fontSize = w + "px"; d.textContent = emo; }
-  const off = ROAD + 90 + ((k * 37) % 220) + w / 2;
-  add(d, side * off, z + ((k * 53) % 110), w);
+  const off = ROAD + 30 + ((k * 37) % 120) + w * 0.35;
+  add(d, side * off, z + ((k * 53) % 90), w);
 }
-for (let z = -200, k = 0; z < WALK * (FOES.length + 1); z += 140, k++) for (const side of [-1, 1]) prop(k, side, z);
+function outer(k, side, z) {
+  const [name, emo, w] = PROPS[[0, 1, 2, 2, 5, 3][(k * 7 + (side > 0 ? 3 : 0)) % 6]];
+  const d = document.createElement("div"); d.className = "prop";
+  if (useArt) d.innerHTML = `<img src="art-d/${name}.webp" alt="">`; else { d.classList.add("emoji"); d.style.fontSize = w + "px"; d.textContent = emo; }
+  add(d, side * (ROAD + 380 + ((k * 61) % 420)), z + ((k * 29) % 120), w * 1.1);
+}
+for (let z = -200, k = 0; z < WALK * (FOES.length + 1); z += 100, k++) for (const side of [-1, 1]) { prop(k, side, z); if (k % 2 === 0) outer(k, side, z + 50); }
 
 // the monster stands on the road, a little right of the middle
 const foeEl = document.createElement("div"); foeEl.id = "foe"; foeEl.innerHTML = `<img class="body" alt="">`;
@@ -155,7 +161,7 @@ function bossEntrance() {
 function setFoe(i) {
   const [look, name, max] = FOES[i];
   foeEl.querySelector("img").src = useArt ? `art-d/${look}.webp` : `../img/world/animals/${look}.webp`;
-  foe.w = look === "boss" ? 420 : 300; foeEl.style.width = foe.w + "px";
+  foe.w = look === "boss" ? 340 : 280; foeEl.style.width = foe.w + "px";
   foe.z = cam + (walk ? WALK : 0) + FIGHT;
   hp = max; foeEl.dataset.max = max; foeEl.className = "obj hop";
   document.getElementById("mname").textContent = name;
@@ -166,9 +172,35 @@ function setFoe(i) {
 function resize() { const dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight; horizon = H * 0.4; road.width = W * dpr; road.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }
 function drawRoad() {
   g.clearRect(0, 0, W, H);
+  if (useArt) {
+    // grass bands across the whole ground, sliding towards you as you walk
+    const B = 220;
+    for (let z = Math.floor(cam / B) * B; z < cam + 7000; z += B) {
+      const a = project(0, 0, Math.max(z, cam + 25)), b = project(0, 0, z + B / 2);
+      if (!a || !b) continue;
+      g.fillStyle = "rgba(20, 50, 10, .22)"; g.fillRect(0, b.y, W, a.y - b.y);
+    }
+  }
   const far = project(0, 0, cam + 60000), nl = project(-ROAD, 0, cam + 30), nr = project(ROAD, 0, cam + 30);
   g.beginPath(); g.moveTo(nl.x, nl.y); g.lineTo(far.x - 1, far.y); g.lineTo(far.x + 1, far.y); g.lineTo(nr.x, nr.y); g.closePath();
   if (useArt) { const gr = g.createLinearGradient(0, horizon, 0, H); gr.addColorStop(0, "#8f6640"); gr.addColorStop(1, "#c99a66"); g.fillStyle = gr; } else g.fillStyle = "#e6cf98"; g.fill(); if (!useArt) { g.lineWidth = 3; g.strokeStyle = "#2b2140"; g.stroke(); }
+  if (useArt) {
+    // road edges: light and dark blocks alternating, like a path lined with stones
+    const E = 160;
+    for (let z = Math.floor(cam / E) * E; z < cam + 6000; z += E) {
+      for (const side of [-1, 1]) {
+        const a1 = project(side * ROAD, 0, Math.max(z, cam + 25)), a2 = project(side * (ROAD + 40), 0, Math.max(z, cam + 25));
+        const b1 = project(side * ROAD, 0, z + E), b2 = project(side * (ROAD + 40), 0, z + E);
+        if (!a1 || !b1) continue;
+        g.fillStyle = (Math.floor(z / E) % 2) ? "#6b4a2b" : "#d9b98a";
+        g.beginPath(); g.moveTo(a1.x, a1.y); g.lineTo(a2.x, a2.y); g.lineTo(b2.x, b2.y); g.lineTo(b1.x, b1.y); g.closePath(); g.fill();
+      }
+    }
+    // haze where the ground meets the painted forest, so the seam disappears
+    const hz = g.createLinearGradient(0, horizon - 30, 0, horizon + 70);
+    hz.addColorStop(0, "rgba(190, 225, 200, 0)"); hz.addColorStop(0.45, "rgba(190, 225, 200, .55)"); hz.addColorStop(1, "rgba(190, 225, 200, 0)");
+    g.fillStyle = hz; g.fillRect(0, horizon - 30, W, 100);
+  }
   g.strokeStyle = useArt ? "rgba(232, 196, 150, .8)" : "#fffaf0";
   for (let z = Math.floor(cam / 180) * 180; z < cam + 9000; z += 180) {
     const a = project(0, 0, z), b = project(0, 0, z + 90);
@@ -182,15 +214,16 @@ function frame() {
     const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
     cam = walk.from + WALK * e;
     bob = Math.abs(Math.sin(k * Math.PI * 10)) * 10 * Math.sin(k * Math.PI);
-    if (k >= 1) { walk = null; bob = 0; document.body.classList.remove("walking"); lockButtons(false); if (isBoss()) bossEntrance(); }
+    if (k >= 1) { walk = null; bob = 0; document.body.classList.remove("walking"); endWalkHero().then(() => { lockButtons(false); if (isBoss()) bossEntrance(); }); }
   }
   drawRoad();
   for (const t of things) {
     const p = project(t.x, 0, t.z);
-    if (!p || p.s > 3.2) { t.d.style.opacity = 0; continue; }
+    if (!p || p.s > 5) { t.d.style.opacity = 0; continue; }
     const dz = t.z - cam;
     const fog = Math.max(0, Math.min(1, 1 - (dz - 5000) / 5000));
-    const close = t.d.id === "foe" ? 1 : Math.max(0, Math.min(1, (3.2 - p.s) / 1.2));
+    const wpx = t.w * p.s, inner = Math.abs(p.x - W / 2) - wpx / 2;              // gap between the prop's inner edge and the middle
+    const close = t.d.id === "foe" ? 1 : Math.max(0, Math.min(1, (W * 0.34 - wpx) / (W * 0.1), (inner - W * 0.12) / (W * 0.08)));
     t.d.style.opacity = Math.min(fog, close);
     t.d.style.zIndex = String(100000 - Math.round(t.z));
     t.d.style.transform = `translate(${p.x - t.w / 2}px, ${p.y}px) translateY(-100%) scale(${p.s})`;
@@ -235,7 +268,7 @@ function banner(word, big) {
 // action frames: crouch → leap → slash → land when the pictures exist, else the attack picture
 const FRAMES = {};
 function frame_(name) { if (!useArt) return; const f = FRAMES[name]; heroEl().src = f ? f : (name === "idle" || name === "cheer" ? "art-d/hero_" + name + ".webp" : "art-d/hero_attack.webp"); }
-if (useArt) for (const n of ["crouch", "leap", "slash", "land"]) { const im = new Image(); im.onload = () => (FRAMES[n] = im.src); im.src = "art-d/hero_" + n + ".webp"; }
+if (useArt) for (const n of ["crouch", "leap", "slash", "land", "walk1", "walk2", "back"]) { const im = new Image(); im.onload = () => (FRAMES[n] = im.src); im.src = "art-d/hero_" + n + ".webp"; }
 async function hit() {
   if (walk || hp <= 0 || busy) return;
   busy = true; lockButtons(true); hideToast();
@@ -319,6 +352,7 @@ async function hit() {
   b.getAnimations().forEach((a) => a.cancel());
   walk = { from: cam, t0: performance.now(), ms: 2600 };
   document.body.classList.add("walking");
+  startWalkHero();
   setFoe(foeIdx);
   nextWord();
   busy = false;
@@ -351,6 +385,25 @@ async function miss() {
 }
 function hideToast() { const t = document.getElementById("toast"); t.style.transition = "none"; t.style.opacity = 0; void t.offsetWidth; t.style.transition = ""; }
 const SLASH_SVG = '<svg viewBox="0 0 200 200"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#7fe0ff"/></linearGradient></defs><path d="M20 150 Q 70 20 185 30 Q 95 55 20 150 Z" fill="url(#sg)"/></svg>';
+// walking on: the hero turns its back to us and walks into the picture along the left of the road, step by step
+let stepTimer = 0, walkSpot = "";
+function startWalkHero() {
+  if (!useArt || !FRAMES.walk1) return;
+  const h = heroEl(), hr = h.getBoundingClientRect();
+  walkSpot = "translate(" + (innerWidth * 0.36 - (hr.left + hr.width / 2)) + "px, 0) scale(.82)";
+  h.animate([{ transform: "none" }, { transform: walkSpot }], { duration: 260, easing: "ease-out", fill: "forwards" });
+  let n = 0; frame_("walk1");
+  stepTimer = setInterval(() => { n++; frame_(n % 2 ? "walk2" : "walk1"); }, 190);
+}
+async function endWalkHero() {
+  clearInterval(stepTimer);
+  if (!useArt || !walkSpot) return;
+  const h = heroEl();
+  frame_("leap");
+  await h.animate([{ transform: walkSpot }, { transform: "translate(" + 0 + "px, -10%) scale(.9) rotate(-6deg)", offset: 0.5 }, { transform: "none" }], { duration: 320, easing: "ease-out" }).finished;
+  h.getAnimations().forEach((a) => a.cancel());
+  h.style.animation = ""; walkSpot = ""; frame_("idle");
+}
 function lockButtons(on) { document.getElementById("hit").disabled = on; document.getElementById("miss").disabled = on; }
 document.getElementById("hit").onclick = hit;
 document.getElementById("miss").onclick = miss;
